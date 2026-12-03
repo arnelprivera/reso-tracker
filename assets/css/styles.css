@@ -192,6 +192,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .st-presented { background: var(--primary-soft); color: var(--primary-text); }
 .st-published { background: var(--primary); color: #fff; }
 .st-archived, .muted { background: var(--neutral-soft); color: var(--muted); }
+.st-rejected { background: var(--coral-soft); color: var(--coral); }
 .amber { background: var(--amber-soft); color: var(--amber-text); }
 .amber-line { border-color: var(--amber); color: var(--amber-text); }
 .coral { background: var(--coral-soft); color: var(--coral); }
@@ -360,9 +361,35 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .form .btn-row { margin-top: 22px; }
 .due-note { background: var(--primary-soft); border-left: 3px solid var(--primary); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 0; }
 .due-note.is-soon { border-left-color: var(--amber, #c98a12); }
-.deadline-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 8px; }
-.deadline-form label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted, inherit); }
-.deadline-form input { width: auto; }
+/* ---------- Submission periods ---------- */
+.window-card { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; padding: 20px 22px; border-radius: var(--radius); margin-bottom: 22px; border-left: 4px solid var(--primary); }
+.window-card.is-soon { border-left-color: var(--amber); }
+.window-card h2 { margin: 2px 0 6px; font-size: 1.35rem; }
+.window-card p { margin: 0 0 4px; }
+.window-kicker { font-size: .8rem; font-weight: 600; color: var(--primary-text); }
+.window-desc { color: var(--muted); white-space: pre-line; max-width: 60ch; }
+.window-due { margin-top: 8px !important; }
+.deadline-clock { display: flex; flex-direction: column; align-items: flex-end; min-width: 150px; }
+.deadline-clock .dc-num { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.deadline-clock .dc-label { font-size: .8rem; color: var(--muted); }
+.deadline-clock.is-urgent .dc-num { color: var(--coral); }
+.submit-closed { padding: 22px; border-radius: var(--radius); border-left: 4px solid var(--coral); margin-bottom: 22px; }
+.submit-closed p { margin: 0 0 6px; }
+.submit-closed .btn { margin-top: 10px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 6px 0 24px; }
+.kpi { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: var(--radius); }
+.kpi-num { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.kpi-label { font-weight: 600; font-size: .9rem; }
+.kpi small { color: var(--muted); font-size: .76rem; }
+.plain-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.plain-list small { color: var(--muted); }
+.inline-select { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+.inline-select select { width: auto; }
+@media (max-width: 640px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .deadline-clock { align-items: flex-start; }
+}
 .suggest { font-size: 0.88rem; color: var(--muted); margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .suggest:not(:empty) { animation: page-in 0.25s both; }
 .warn { margin-top: 10px; background: var(--amber-soft); border: 1px solid var(--amber); border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; animation: page-in 0.25s both; }
