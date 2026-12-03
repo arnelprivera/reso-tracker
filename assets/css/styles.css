@@ -578,6 +578,11 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
   background: radial-gradient(circle at 50% 50%, transparent 0 40%, rgba(255, 255, 255, 0.26) 40.15%, transparent 40.45%); }
 .group-banner-title { position: absolute; left: 0; right: 0; top: 30%; transform: translateY(-50%); text-align: center;
   font: 400 clamp(2.6rem, 8vw, 6.5rem)/0.9 var(--display); text-transform: uppercase; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.4); padding: 0 24px; }
+/* Word documents shown as pages (docx-preview) */
+.word-view { margin-top: 16px; border-radius: var(--radius); overflow: auto; max-height: 85vh; background: rgba(13, 40, 70, 0.08); border: 1px solid var(--line); }
+.word-view > .quiet, .word-view > .sk { margin: 18px; }
+.word-view .docx-wrapper { background: transparent !important; padding: 24px 12px !important; }
+.word-view .docx-wrapper > section.docx { box-shadow: 0 10px 30px rgba(4, 30, 60, 0.18) !important; margin-bottom: 24px !important; }
 .sk-portrait { aspect-ratio: 4 / 5.6; border-radius: 6px; }
 #governor, #senators, #committee, #members { scroll-margin-top: 90px; }
 

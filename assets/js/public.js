@@ -1,4 +1,4 @@
-import { sb, $, esc, fmt, fmtLong, fmtTime, todayPH, daysUntil, initials, plural, toggleTheme, themeButton, signedUrl, errText, photoUrl } from './common.js';
+import { sb, $, esc, fmt, fmtLong, fmtTime, todayPH, daysUntil, initials, plural, toggleTheme, themeButton, signedUrl, errText, photoUrl, canPreviewWord, renderWord } from './common.js';
 
 const page = document.body.dataset.page;
 const themeBtn = $('#theme-btn');
@@ -158,6 +158,7 @@ async function detail() {
     file = `<p class="file-line"><span class="file-kind">PDF</span>${esc(r.file_name)} <a href="${dl}">Download</a></p><iframe class="pdf" src="${url}" title="${esc(r.title)}"></iframe>`;
   } else if (r.file_path && dl) {
     file = `<div class="file-card glass"><span class="file-kind word">Word</span><span>${esc(r.file_name)}</span><a class="btn btn-quiet" href="${dl}">Download</a></div>`;
+    if (canPreviewWord(r.file_name) && url) file += '<section class="word-view" id="word-view" aria-label="The resolution document"></section>';
   }
   box.innerHTML = `<a class="back" href="/resolutions.html">Published resolutions</a>
     <header class="doc-head"><p class="num-big">${esc(r.number)}</p><h1>${esc(niceTitle(r.title))}</h1>
@@ -165,6 +166,8 @@ async function detail() {
       ${(r.tags || []).length ? `<p class="tags">${r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</p>` : ''}</header>
     ${r.summary ? `<section class="summary-box glass"><h2>In short</h2><p>${esc(r.summary)}</p></section>` : ''}
     ${file}`;
+  const wv = $('#word-view');
+  if (wv) renderWord(url, wv);
 }
 
 const run = { home, list, detail }[page];

@@ -119,3 +119,34 @@ export async function signedUrl(path, download) {
   const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(path, 3600, download ? { download } : undefined);
   return error ? null : data.signedUrl;
 }
+
+// Word (.docx) files render as pages right in the browser; nothing is sent to another service.
+// Old .doc files can't be read in the browser, so those stay download-only.
+export const canPreviewWord = (name) => /\.docx$/i.test(name || '');
+export async function renderWord(url, box) {
+  box.innerHTML = '<div class="sk sk-card" aria-hidden="true"></div><p class="quiet">Opening the document…</p>';
+  try {
+    const [{ renderAsync }, res] = await Promise.all([
+      import('https://cdn.jsdelivr.net/npm/docx-preview@0.3.5/+esm'),
+      fetch(url),
+    ]);
+    if (!res.ok) throw new Error('download failed');
+    box.innerHTML = '';
+    await renderAsync(await res.blob(), box, null, {
+      className: 'docx', inWrapper: true, ignoreWidth: false, ignoreHeight: false,
+      breakPages: true, renderHeaders: true, renderFooters: true, useBase64URL: true,
+    });
+    // Shrink the pages to fit narrow screens instead of scrolling sideways
+    const fit = () => {
+      const wrap = box.querySelector('.docx-wrapper'); const pageEl = box.querySelector('section.docx');
+      if (!wrap || !pageEl) return;
+      wrap.style.zoom = '';
+      const need = pageEl.offsetWidth + 24; const have = box.clientWidth;
+      if (need > have) wrap.style.zoom = String(Math.max(0.4, have / need));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+  } catch (e) {
+    box.innerHTML = '<p class="quiet">This document couldn\'t be shown here. Use Download to open it in Word.</p>';
+  }
+}

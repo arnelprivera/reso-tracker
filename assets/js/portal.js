@@ -1,6 +1,6 @@
 import {
   sb, BUCKET, $, $$, esc, pad, plural, reduced, wait, todayPH, fmt, fmtLong, fmtTime, daysUntil, initials,
-  ICON, toggleTheme, themeButton, toast, errText, busy, signedUrl, photoUrl, uploadPhoto,
+  ICON, toggleTheme, themeButton, toast, errText, busy, signedUrl, photoUrl, uploadPhoto, canPreviewWord, renderWord,
 } from './common.js';
 import * as ai from './ai.js';
 
@@ -376,7 +376,8 @@ async function docPreview(r, canUpload) {
   const [view, dl] = await Promise.all([signedUrl(r.file_path), signedUrl(r.file_path, r.file_name || true)]);
   const line = `<p class="file-line"><span class="file-kind${r.file_type === 'pdf' ? '' : ' word'}">${r.file_type === 'pdf' ? 'PDF' : 'Word'}</span>${esc(r.file_name)}${dl ? ` <a href="${dl}">Download</a>` : ''}</p>`;
   if (r.file_type === 'pdf' && view) return line + `<iframe class="pdf" src="${view}" title="${esc(r.file_name)}"></iframe>`;
-  return line + '<p class="quiet">Word files open in Word. Download it to read it.</p>';
+  if (canPreviewWord(r.file_name) && view) return line + `<section class="word-view" data-word-url="${esc(view)}" aria-label="${esc(r.file_name)}"></section>`;
+  return line + '<p class="quiet">Old .doc files can\'t be shown here. Download it to read it, or upload it as .docx or PDF.</p>';
 }
 
 function aiPanel(r) {
@@ -723,6 +724,7 @@ async function render(opts) {
     d.scrollLeft = right > d.clientWidth ? next.offsetLeft - d.offsetLeft - 60 : 0;
   }
   startCountdown();
+  $$('[data-word-url]', main).forEach((el) => renderWord(el.dataset.wordUrl, el));
   st.celebrate = null;
 }
 
