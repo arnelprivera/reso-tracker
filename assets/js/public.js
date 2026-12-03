@@ -57,11 +57,9 @@ async function home() {
   const m = members.status === 'fulfilled' ? members.value : null;
   if (!m || m.error) { ml.innerHTML = failBox('Members couldn\'t load. ' + errText(m && m.error)); return; }
   const gp = groups.status === 'fulfilled' && groups.value.data ? groups.value.data : [];
-  const GROUPS = [
-    ['governor', 'Governor', 'Governor', ''],
-    ['senator', 'Senators', 'Senator', ''],
-    ['admin', 'Communication Committee', 'Communication Committee', 'Publishes resolutions and keeps the record.'],
-  ];
+  // One list of legislative members: Governor first, then senators, then the Committee
+  const ROLE_ORDER = { governor: 0, senator: 1, admin: 2 };
+  const ROLE_TITLE = { governor: 'Governor', senator: 'Senator', admin: 'Communication Committee' };
   const portrait = (p, title, i) => {
     const src = photoUrl(p.photo_url);
     return `<figure class="portrait${src ? '' : ' no-photo'}" style="--i:${i}">
@@ -71,22 +69,16 @@ async function home() {
       <figcaption><strong>${esc(p.full_name)}</strong><span class="sr-only">, ${esc(p.position_title || title)}</span></figcaption>
     </figure>`;
   };
-  const html = GROUPS.map(([role, label, title, note]) => {
-    const people = m.data.filter((p) => p.role === role);
-    if (!people.length) return '';
-    const g = gp.find((x) => x.role === role);
-    const banner = g && photoUrl(g.photo_url);
-    const anchor = { governor: 'governor', senator: 'senators', admin: 'committee' }[role];
-    return `<div class="member-group" id="${anchor}">
-      ${banner ? `<figure class="group-banner"><img src="${esc(banner)}" alt="${esc(label)} of the Student Legislature" loading="lazy"><span class="group-banner-title" aria-hidden="true">${esc(label)}</span></figure>` : ''}
-      <div class="member-group-head"><h3>${label}</h3>${note ? `<p class="quiet">${note}</p>` : ''}</div>
-      <div class="portraits">${people.map((p, i) => portrait(p, title, i)).join('')}</div></div>`;
-  }).join('');
-  ml.innerHTML = html || '<div class="empty"><p>The member list appears here once the council\'s accounts are approved.</p></div>';
+  const people = [...m.data].sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9) || a.full_name.localeCompare(b.full_name));
+  const g = gp.find((x) => x.role === 'all');
+  const banner = g && photoUrl(g.photo_url);
+  ml.innerHTML = people.length
+    ? `${banner ? `<figure class="group-banner"><img src="${esc(banner)}" alt="Legislative members of the Student Legislature" loading="lazy"><span class="group-banner-title" aria-hidden="true">Legislative members</span></figure>` : ''}
+      <div class="portraits">${people.map((p, i) => portrait(p, ROLE_TITLE[p.role] || 'Member', i % 3)).join('')}</div>`
+    : '<div class="empty"><p>The member list appears here once the council\'s accounts are approved.</p></div>';
   reveal(document);
-  // The member list loads after the page, so jump to #governor / #senators once it exists
-  const target = location.hash.length > 1 && (document.getElementById(location.hash.slice(1)) || (['#governor', '#senators', '#committee'].includes(location.hash) && $('#members')));
-  if (target) target.scrollIntoView({ block: 'start' });
+  // The member list loads after the page, so jump to #members once it exists
+  if (location.hash === '#members') $('#members').scrollIntoView({ block: 'start' });
 }
 
 // ---------- Entrance effects ----------
@@ -98,7 +90,7 @@ const io = motionOK ? new IntersectionObserver((entries) => entries.forEach((e) 
 }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 }) : null;
 function reveal(root) {
   if (!io) return;
-  root.querySelectorAll('.section-head, .member-group-head, .portraits, .group-banner, .pubs, .filters').forEach((el) => {
+  root.querySelectorAll('.section-head, .portrait, .group-banner, .pubs, .filters').forEach((el) => {
     if (el.classList.contains('rv')) return;
     el.classList.add('rv');
     io.observe(el);

@@ -538,11 +538,8 @@ function viewMembers() {
       ${pending.map((m) => `<tr><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${ROLE_NAMES[m.role]}</td><td>${fmt(m.created_at)}</td>
         <td><div class="btn-row"><button type="button" class="btn btn-sm" data-action="member-approve" data-id="${m.id}">Approve</button><button type="button" class="btn btn-quiet btn-sm" data-action="member-reject" data-id="${m.id}">Reject</button></div></td></tr>`).join('')}
     </tbody></table>` : '<p class="quiet">No one is waiting. New sign-ups appear here and in your notifications.</p>'}</section>
-    <section class="block"><div class="block-head"><h2>Group photos</h2><p>Shown as a wide banner above each group on the public website. Use a landscape photo.</p></div>
-      <div class="group-pickers">${[['governor', 'Governor'], ['senator', 'Senators'], ['admin', 'Communication Committee']].map(([role, label]) => {
-        const g = D.groupPhotos.find((x) => x.role === role);
-        return `<div class="group-picker"><strong>${label}</strong>${photoPicker('group', role, g && g.photo_url, label, true)}</div>`;
-      }).join('')}</div></section>
+    <section class="block"><div class="block-head"><h2>Group photo</h2><p>Shown as a wide banner above the legislative members on the public website. Use a landscape photo of everyone.</p></div>
+      ${(() => { const g = D.groupPhotos.find((x) => x.role === 'all'); return photoPicker('group', 'all', g && g.photo_url, 'Legislative members', true); })()}</section>
     <section class="block"><div class="block-head"><h2>All members</h2><p>Members can add their own photo in My profile, or you can add it here.</p></div>
     <table class="table"><thead><tr><th scope="col">Photo</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${others.map((m) => `<tr><td>${photoPicker(m.id === st.uid ? 'self' : 'member', m.id, m.photo_url, m.full_name)}</td><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${roleSel(m)}</td>
