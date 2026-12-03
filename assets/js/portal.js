@@ -173,8 +173,7 @@ function navItems() {
     const pending = D.members.filter((m) => m.status === 'pending').length;
     items.push(['members', 'Members', pending], ['stats', 'Author stats'], ['outbox', 'Email outbox'], ['categories', 'Categories']);
   }
-  items.push(['profile', 'My profile']);
-  return items;
+  return items; // My profile opens from the profile card at the bottom of the sidebar
 }
 
 function renderBell() {
