@@ -11,12 +11,23 @@ function failBox(msg) {
   return `<div class="empty"><p>${esc(msg)}</p><button class="btn btn-quiet" type="button" onclick="location.reload()">Try again</button></div>`;
 }
 
+// Titles typed as file names ("A.-SENATE_RESOLUTION_cancellation-of-resolutions.pdf")
+// read as plain words: "Senate resolution cancellation of resolutions"
+function niceTitle(t) {
+  let s = String(t || '').trim();
+  if (/\s/.test(s.replace(/[_-]+/g, '')) && !/_/.test(s)) return s; // already a normal title
+  s = s.replace(/\.(pdf|docx?)$/i, '').replace(/^[A-Za-z0-9]{1,2}[.)]\s*-?\s*/, '').replace(/[_]+|(?<=\w)-(?=\w)|\s*-\s+|\s+-\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.split(' ').map((w) => (w.length > 3 && w === w.toUpperCase() ? w.toLowerCase() : w)).join(' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function card(r, i) {
+  const cat = (r.category && r.category.name) || 'Uncategorized';
   return `<a class="pub" href="/resolution.html?id=${r.id}" style="--i:${Math.min(i || 0, 8)}">
-    <span class="pub-head"><span class="num">${esc(r.number)}</span><span>${r.status === 'archived' ? 'Archived' : `Published ${fmt(r.published_at)}`}</span></span>
-    <span class="pub-title">${esc(r.title)}</span>
+    <span class="pub-head"><span class="pub-num">${esc(r.number)}</span><span class="pub-date">${r.status === 'archived' ? 'Archived' : fmt(r.published_at)}</span></span>
+    <span class="pub-title">${esc(niceTitle(r.title))}</span>
     ${r.summary ? `<span class="pub-sum">${esc(r.summary)}</span>` : ''}
-    <span class="pub-meta">${esc((r.category && r.category.name) || 'Uncategorized')}. ${esc((r.author && r.author.full_name) || 'Council member')}</span></a>`;
+    <span class="pub-meta"><span class="pub-cat">${esc(cat)}</span><span class="pub-by">${esc((r.author && r.author.full_name) || 'Council member')}</span></span></a>`;
 }
 
 async function loadPublished() {
@@ -139,7 +150,7 @@ async function detail() {
   const { data: r, error } = await sb.from('resolutions').select(RESO_FIELDS).eq('id', id).maybeSingle();
   if (error) { box.innerHTML = failBox('This resolution couldn\'t load. ' + errText(error)); return; }
   if (!r) { box.innerHTML = '<div class="empty"><p>This resolution isn\'t published, or the link is wrong.</p><a class="btn" href="/resolutions.html">See published resolutions</a></div>'; return; }
-  document.title = `${r.number} ${r.title} | Student Legislature`;
+  document.title = `${r.number} ${niceTitle(r.title)} | Student Legislature`;
   const url = r.file_path ? await signedUrl(r.file_path) : null;
   const dl = r.file_path ? await signedUrl(r.file_path, r.file_name || true) : null;
   let file = '';
@@ -149,7 +160,7 @@ async function detail() {
     file = `<div class="file-card glass"><span class="file-kind word">Word</span><span>${esc(r.file_name)}</span><a class="btn btn-quiet" href="${dl}">Download</a></div>`;
   }
   box.innerHTML = `<a class="back" href="/resolutions.html">Published resolutions</a>
-    <header class="doc-head"><p class="num-big">${esc(r.number)}</p><h1>${esc(r.title)}</h1>
+    <header class="doc-head"><p class="num-big">${esc(r.number)}</p><h1>${esc(niceTitle(r.title))}</h1>
       <p class="meta">${esc((r.author && r.author.full_name) || 'Council member')}${r.author && r.author.position_title ? `, ${esc(r.author.position_title)}` : ''}. ${esc((r.category && r.category.name) || 'Uncategorized')}. ${r.status === 'archived' ? 'Archived' : `Published ${fmtLong(r.published_at)}`}.</p>
       ${(r.tags || []).length ? `<p class="tags">${r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</p>` : ''}</header>
     ${r.summary ? `<section class="summary-box glass"><h2>In short</h2><p>${esc(r.summary)}</p></section>` : ''}
