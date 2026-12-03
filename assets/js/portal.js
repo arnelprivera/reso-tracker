@@ -1,12 +1,12 @@
 import {
   sb, BUCKET, $, $$, esc, pad, plural, reduced, wait, todayPH, fmt, fmtLong, fmtTime, daysUntil, initials,
-  ICON, toggleTheme, themeButton, toast, errText, busy, signedUrl,
+  ICON, toggleTheme, themeButton, toast, errText, busy, signedUrl, photoUrl, uploadPhoto,
 } from './common.js';
 import * as ai from './ai.js';
 
 // ---------- State ----------
 const st = { session: null, me: null, uid: null, bellOpen: false, lastUnread: null, celebrate: null, navToken: 0 };
-const D = { sessions: [], categories: [], resolutions: [], members: [], notes: [], outbox: [] };
+const D = { sessions: [], categories: [], resolutions: [], members: [], notes: [], outbox: [], groupPhotos: [] };
 const ROLE_NAMES = { admin: 'Communication Committee', senator: 'Senator', governor: 'Governor' };
 const STATUS = { submitted: 'Submitted', presented: 'Presented', published: 'Published', archived: 'Archived' };
 const MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
@@ -32,12 +32,13 @@ async function refresh() {
     sb.from('profiles').select('*').order('created_at'),
     sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(40),
   ];
-  if (isAdmin()) q.push(sb.from('email_queue').select('*').order('created_at', { ascending: false }).limit(100));
+  if (isAdmin()) q.push(sb.from('email_queue').select('*').order('created_at', { ascending: false }).limit(100), sb.from('group_photos').select('*'));
   const res = await Promise.all(q);
   const bad = res.find((r) => r.error);
   if (bad) throw bad.error;
   [D.sessions, D.categories, D.resolutions, D.members, D.notes] = res.slice(0, 5).map((r) => r.data);
   D.outbox = res[5] ? res[5].data : [];
+  D.groupPhotos = res[6] ? res[6].data : [];
   const mine = D.members.find((m) => m.id === st.uid);
   if (mine) st.me = mine;
 }
@@ -530,9 +531,14 @@ function viewMembers() {
       ${pending.map((m) => `<tr><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${ROLE_NAMES[m.role]}</td><td>${fmt(m.created_at)}</td>
         <td><div class="btn-row"><button type="button" class="btn btn-sm" data-action="member-approve" data-id="${m.id}">Approve</button><button type="button" class="btn btn-quiet btn-sm" data-action="member-reject" data-id="${m.id}">Reject</button></div></td></tr>`).join('')}
     </tbody></table>` : '<p class="quiet">No one is waiting. New sign-ups appear here and in your notifications.</p>'}</section>
-    <section class="block"><div class="block-head"><h2>All members</h2></div>
-    <table class="table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
-      ${others.map((m) => `<tr><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${roleSel(m)}</td>
+    <section class="block"><div class="block-head"><h2>Group photos</h2><p>Shown as a wide banner above each group on the public website. Use a landscape photo.</p></div>
+      <div class="group-pickers">${[['governor', 'Governor'], ['senator', 'Senators'], ['admin', 'Communication Committee']].map(([role, label]) => {
+        const g = D.groupPhotos.find((x) => x.role === role);
+        return `<div class="group-picker"><strong>${label}</strong>${photoPicker('group', role, g && g.photo_url, label, true)}</div>`;
+      }).join('')}</div></section>
+    <section class="block"><div class="block-head"><h2>All members</h2><p>Members can add their own photo in My profile, or you can add it here.</p></div>
+    <table class="table"><thead><tr><th scope="col">Photo</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
+      ${others.map((m) => `<tr><td>${photoPicker(m.id === st.uid ? 'self' : 'member', m.id, m.photo_url, m.full_name)}</td><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${roleSel(m)}</td>
         <td>${m.status === 'approved' ? chip('ok', 'Approved') : chip('coral', 'Rejected')}</td>
         <td>${m.id === st.uid ? '' : m.status === 'approved' ? `<button type="button" class="btn btn-quiet btn-sm" data-action="member-reject" data-id="${m.id}">Remove access</button>` : `<button type="button" class="btn btn-quiet btn-sm" data-action="member-approve" data-id="${m.id}">Approve</button>`}</td></tr>`).join('')}
     </tbody></table></section>`;
@@ -587,10 +593,47 @@ function viewCategories() {
     </tbody></table>`;
 }
 
+// Photo picker used on My profile and Members. kind: self | member | group
+function photoPicker(kind, id, url, name, wide) {
+  const src = photoUrl(url);
+  const label = kind === 'group' ? `${name} group photo` : `Photo of ${name}`;
+  return `<div class="photo-pick">
+    <span class="photo-thumb${wide ? ' wide' : ''}">${src ? `<img src="${esc(src)}" alt="${esc(label)}">` : `<span aria-hidden="true">${kind === 'group' ? 'No photo' : esc(initials(name))}</span>`}</span>
+    <span class="photo-actions">
+      <label class="btn btn-quiet btn-sm">${src ? 'Change photo' : 'Upload photo'}<input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" data-photo="${kind}" data-id="${id}" aria-label="${src ? 'Change' : 'Upload'} ${esc(label)}"></label>
+      ${src ? `<button type="button" class="link-btn" data-action="photo-remove" data-kind="${kind}" data-id="${id}">Remove</button>` : ''}
+    </span></div>`;
+}
+
+async function savePhoto(kind, id, url) {
+  let res;
+  if (kind === 'self') res = await sb.from('profiles').update({ photo_url: url }).eq('id', st.uid);
+  else if (kind === 'member') res = await sb.rpc('admin_set_photo', { target: id, url });
+  else res = await sb.from('group_photos').upsert({ role: id, photo_url: url, updated_at: new Date().toISOString() });
+  if (res.error) throw res.error;
+}
+
+async function handlePhoto(input) {
+  const f = input.files[0]; if (!f) return;
+  const { photo: kind, id } = input.dataset;
+  const label = input.closest('label');
+  busy(label, true);
+  try {
+    const folder = kind === 'self' ? st.uid : kind === 'member' ? id : 'groups';
+    await savePhoto(kind, id, await uploadPhoto(folder, f));
+    await reload();
+    toast('Photo saved. It shows on the public website now.');
+  } catch (e) {
+    busy(label, false);
+    toast('Photo not saved. ' + errText(e), { error: true });
+  }
+}
+
 function viewProfile() {
   const m = st.me;
   return `<div class="page-head"><h1>My profile</h1></div>
-    <p class="lede">Your name and position title appear on the public website's member list.</p>
+    <p class="lede">Your photo, name and position title appear on the public website's member list. Use a portrait photo, taller than it is wide.</p>
+    <section class="block">${photoPicker('self', m.id, m.photo_url, m.full_name)}</section>
     <form class="form" data-form="profile">
       <label for="p-name">Full name</label><input id="p-name" name="full_name" value="${esc(m.full_name)}" required>
       <label for="p-pos">Position title <span class="opt">optional</span></label><input id="p-pos" name="position_title" value="${esc(m.position_title || '')}" placeholder="e.g. Senator, Committee on Finance">
@@ -905,6 +948,11 @@ const actions = {
   print: () => window.print(),
   'member-approve': (id) => { const m = D.members.find((x) => x.id === id); return setMember(id, m.role, 'approved', `Approved ${m.full_name}.`); },
   'member-reject': (id) => { const m = D.members.find((x) => x.id === id); if (m.status === 'approved' && !confirm(`Remove ${m.full_name}'s access? They can't submit resolutions or appear on the public website until approved again.`)) return null; return setMember(id, m.role, 'rejected', `${m.full_name} no longer has access.`); },
+  async 'photo-remove'(id, btn) {
+    busy(btn, true);
+    try { await savePhoto(btn.dataset.kind, id, null); await reload(); toast('Photo removed.'); }
+    catch (e) { busy(btn, false); toast(errText(e), { error: true }); }
+  },
   'use-cat': (id) => { $('#f-cat').value = id; $('#cat-suggest').innerHTML = ''; },
   'add-tag'(tag) {
     const input = $('#f-tags');
@@ -1029,7 +1077,8 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.matches('[data-upload]')) handleUpload(t.dataset.upload, t.files[0], t.closest('.dropzone'));
+  if (t.matches('[data-photo]')) handlePhoto(t);
+  else if (t.matches('[data-upload]')) handleUpload(t.dataset.upload, t.files[0], t.closest('.dropzone'));
   else if (t.id === 'f-file') {
     const err = checkFile(t.files[0]);
     if (err) { toast(err, { error: true }); t.value = ''; showChosen(t.closest('.dropzone'), null); return; }

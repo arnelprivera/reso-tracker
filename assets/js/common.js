@@ -4,6 +4,20 @@ import { SUPABASE_URL, SUPABASE_KEY, BUCKET } from './config.js';
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 export { BUCKET };
 
+// Member portraits and group photos live in a public bucket. Only show URLs from it.
+export const PHOTO_BUCKET = 'member-photos';
+const PHOTO_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/${PHOTO_BUCKET}/`;
+export const photoUrl = (u) => (typeof u === 'string' && u.startsWith(PHOTO_PREFIX) ? u : null);
+export async function uploadPhoto(folder, file) {
+  const types = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  if (!types[file.type]) throw new Error('Use a JPG, PNG or WebP photo.');
+  if (file.size > 5 * 1024 * 1024) throw new Error('This photo is over 5 MB. Use a smaller one.');
+  const path = `${folder}/${Date.now()}.${types[file.type]}`;
+  const { error } = await sb.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000' });
+  if (error) throw error;
+  return sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -1,4 +1,4 @@
-import { sb, $, esc, fmt, fmtLong, fmtTime, todayPH, daysUntil, initials, plural, toggleTheme, themeButton, signedUrl, errText } from './common.js';
+import { sb, $, esc, fmt, fmtLong, fmtTime, todayPH, daysUntil, initials, plural, toggleTheme, themeButton, signedUrl, errText, photoUrl } from './common.js';
 
 const page = document.body.dataset.page;
 const themeBtn = $('#theme-btn');
@@ -28,10 +28,11 @@ async function loadPublished() {
 
 // ---------- Home ----------
 async function home() {
-  const [next, resos, members] = await Promise.allSettled([
+  const [next, resos, members, groups] = await Promise.allSettled([
     sb.from('sessions').select('title, session_date, session_time').eq('status', 'upcoming').gte('session_date', todayPH()).order('session_date').limit(1),
     loadPublished(),
-    sb.from('profiles').select('id, full_name, role, position_title').eq('status', 'approved').order('full_name'),
+    sb.from('profiles').select('id, full_name, role, position_title, photo_url').eq('status', 'approved').order('full_name'),
+    sb.from('group_photos').select('role, photo_url'),
   ]);
 
   const nc = $('#next-card');
@@ -55,18 +56,30 @@ async function home() {
   const ml = $('#member-list');
   const m = members.status === 'fulfilled' ? members.value : null;
   if (!m || m.error) { ml.innerHTML = failBox('Members couldn\'t load. ' + errText(m && m.error)); return; }
-  const groups = [
-    ['governor', 'Governor', ''],
-    ['senator', 'Senators', ''],
-    ['admin', 'Communication Committee', 'Publishes resolutions and keeps the record'],
+  const gp = groups.status === 'fulfilled' && groups.value.data ? groups.value.data : [];
+  const GROUPS = [
+    ['governor', 'Governor', 'Governor', ''],
+    ['senator', 'Senators', 'Senator', ''],
+    ['admin', 'Communication Committee', 'Communication Committee', 'Publishes resolutions and keeps the record.'],
   ];
-  const html = groups.map(([role, label, note]) => {
+  const portrait = (p, title, i) => {
+    const src = photoUrl(p.photo_url);
+    return `<figure class="portrait${src ? '' : ' no-photo'}" style="--i:${i}">
+      ${src ? `<img src="${esc(src)}" alt="${esc(p.full_name)}" loading="lazy">` : `<span class="portrait-initials" aria-hidden="true">${esc(initials(p.full_name))}</span>`}
+      <span class="portrait-mark" aria-hidden="true">SL</span>
+      <span class="portrait-title" aria-hidden="true">${esc(p.position_title || title)}</span>
+      <figcaption><strong>${esc(p.full_name)}</strong><span class="sr-only">, ${esc(p.position_title || title)}</span></figcaption>
+    </figure>`;
+  };
+  const html = GROUPS.map(([role, label, title, note]) => {
     const people = m.data.filter((p) => p.role === role);
     if (!people.length) return '';
-    return `<div class="member-group"><h3>${label}</h3>${note ? `<p class="quiet">${note}</p>` : ''}<div class="members">${people.map((p, i) => `
-      <div class="member${role === 'governor' ? ' governor' : ''}" style="--i:${i}">
-        <span class="avatar${role === 'governor' ? ' lg' : ''}" aria-hidden="true">${esc(initials(p.full_name))}</span>
-        <span><strong>${esc(p.full_name)}</strong><small>${esc(p.position_title || label.replace(/s$/, ''))}</small></span></div>`).join('')}</div></div>`;
+    const g = gp.find((x) => x.role === role);
+    const banner = g && photoUrl(g.photo_url);
+    return `<div class="member-group">
+      ${banner ? `<figure class="group-banner"><img src="${esc(banner)}" alt="${esc(label)} of the Student Legislature" loading="lazy"><span class="group-banner-title" aria-hidden="true">${esc(label)}</span></figure>` : ''}
+      <div class="member-group-head"><h3>${label}</h3>${note ? `<p class="quiet">${note}</p>` : ''}</div>
+      <div class="portraits">${people.map((p, i) => portrait(p, title, i)).join('')}</div></div>`;
   }).join('');
   ml.innerHTML = html || '<div class="empty"><p>The member list appears here once the council\'s accounts are approved.</p></div>';
 }

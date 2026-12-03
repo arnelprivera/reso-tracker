@@ -513,6 +513,70 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .member-group { margin-top: 28px; }
 .member-group h3 { font-family: var(--serif); font-size: 1.15rem; margin: 0 0 12px; color: var(--primary-text); }
 .member.governor { grid-column: span 2; }
+
+/* ---------- Member photo cards (public website) ---------- */
+:root { --display: "Bebas Neue", "Oswald", Impact, "Arial Narrow", sans-serif; --deep: #062A4D; }
+.member-group-head { margin: 22px 0 14px; }
+.member-group-head h3 { margin: 0; }
+.member-group-head p { margin: 2px 0 0; }
+/* Three across; a short last row (or a lone Governor) sits centred */
+.portraits { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.portraits > * { flex: 0 0 calc((100% - 32px) / 3); }
+.portrait {
+  position: relative; margin: 0; aspect-ratio: 4 / 5.6; overflow: hidden; border-radius: 6px;
+  background: linear-gradient(160deg, #0F5A96 0%, var(--deep) 70%); color: #fff; isolation: isolate;
+  box-shadow: 0 14px 34px rgba(4, 30, 60, 0.22);
+  animation: page-in 0.5s both; animation-delay: calc(var(--i, 0) * 70ms);
+}
+.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.portrait:hover img { transform: scale(1.04); }
+/* Water tint: deep at the bottom for the name, light at the top for the title */
+.portrait::before { content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(to bottom, rgba(6, 42, 77, 0.55) 0%, rgba(6, 42, 77, 0) 32%, rgba(6, 42, 77, 0) 58%, rgba(4, 24, 46, 0.82) 100%); }
+/* Thin frame and a wide arc, like a lens over the water */
+.portrait::after { content: ""; position: absolute; inset: 10px; pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: radial-gradient(circle at 50% 62%, transparent 0 58%, rgba(255, 255, 255, 0.28) 58.2%, transparent 58.6%); }
+.portrait-title {
+  position: absolute; top: 24px; left: 22px; right: 22px;
+  font: 400 clamp(1.7rem, 3.1vw, 2.6rem)/0.88 var(--display); letter-spacing: 0.01em; text-transform: uppercase;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35); overflow-wrap: anywhere;
+}
+.portrait:nth-child(even) .portrait-title { text-align: right; }
+.portrait-mark { position: absolute; top: 18px; right: 18px; font: 600 0.72rem var(--serif); letter-spacing: 0.08em; opacity: 0.85; }
+.portrait:nth-child(even) .portrait-mark { right: auto; left: 18px; }
+.portrait:nth-child(even) .portrait-title { top: 44px; }
+.portrait:nth-child(odd) .portrait-title { padding-right: 36px; }
+.portrait figcaption { position: absolute; left: 22px; right: 22px; bottom: 22px; }
+.portrait figcaption strong {
+  display: inline-block; font: 600 0.92rem/1.25 var(--sans); padding: 6px 12px; border-radius: 999px;
+  background: rgba(11, 79, 140, 0.78); border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.portrait-initials { position: absolute; inset: 0; display: grid; place-items: center; z-index: -1;
+  font: 400 clamp(4rem, 9vw, 7rem) var(--display); color: rgba(255, 255, 255, 0.16); padding-top: 12%; }
+.group-banner { position: relative; margin: 34px 0 0; aspect-ratio: 3 / 1.5; overflow: hidden; border-radius: 6px; color: #fff; isolation: isolate; box-shadow: 0 14px 34px rgba(4, 30, 60, 0.22); }
+.group-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.group-banner::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgba(6, 42, 77, 0.45), rgba(6, 42, 77, 0.05) 55%, rgba(4, 24, 46, 0.45)); }
+.group-banner::after { content: ""; position: absolute; inset: 12px; pointer-events: none; border: 1px solid rgba(255, 255, 255, 0.32);
+  background: radial-gradient(circle at 50% 50%, transparent 0 40%, rgba(255, 255, 255, 0.26) 40.15%, transparent 40.45%); }
+.group-banner-title { position: absolute; left: 0; right: 0; top: 30%; transform: translateY(-50%); text-align: center;
+  font: 400 clamp(2.6rem, 8vw, 6.5rem)/0.9 var(--display); text-transform: uppercase; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.4); padding: 0 24px; }
+.sk-portrait { aspect-ratio: 4 / 5.6; border-radius: 6px; }
+
+/* Photo pickers (portal) */
+.photo-pick { display: flex; align-items: center; gap: 14px; }
+.photo-thumb { width: 64px; aspect-ratio: 4 / 5; border-radius: 6px; overflow: hidden; flex-shrink: 0; display: grid; place-items: center;
+  background: linear-gradient(160deg, #0F5A96, var(--deep)); color: rgba(255, 255, 255, 0.8); font: 600 0.85rem var(--sans); }
+.photo-thumb.wide { width: 150px; aspect-ratio: 2 / 1; font-size: 0.78rem; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.photo-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.photo-actions label { cursor: pointer; }
+.photo-actions label:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.table .photo-thumb { width: 44px; }
+.table .photo-pick { gap: 10px; }
+.group-pickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.group-picker { display: grid; gap: 8px; }
 .site-footer { border-top: 1px solid var(--line); margin-top: 70px; padding: 28px 24px; text-align: center; color: var(--muted); font-size: 0.88rem; }
 .site-footer a { color: var(--muted); }
 
@@ -544,6 +608,12 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
   .site-nav { margin-left: 0; width: 100%; overflow-x: auto; }
   .site-main { padding: 0 14px 60px; }
   .member.governor { grid-column: auto; }
+  .portraits { gap: 12px; }
+  .portraits > * { flex-basis: calc((100% - 12px) / 2); }
+  .portrait-title { top: 18px; left: 16px; right: 16px; font-size: 1.6rem; }
+  .portrait figcaption { left: 14px; right: 14px; bottom: 14px; }
+  .portrait figcaption strong { font-size: 0.8rem; padding: 5px 10px; }
+  .group-banner { aspect-ratio: 3 / 2; }
   .role-pick { grid-template-columns: 1fr; }
   .table { display: block; overflow-x: auto; }
 }
