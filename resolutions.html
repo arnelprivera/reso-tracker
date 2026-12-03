@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Published resolutions | Student Legislature</title>
+  <script>try { var t = localStorage.getItem('reso-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="list">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="/"><span class="brand-seal" aria-hidden="true">SL</span><span class="brand-text"><strong>Student Legislature</strong><small>Resolutions and members</small></span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/resolutions.html" aria-current="page">Resolutions</a>
+        <a href="/#members">Members</a>
+        <button type="button" class="icon-btn" id="theme-btn"></button>
+        <a class="btn" href="/portal/">Council portal</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main" id="main">
+    <div class="section">
+      <div class="section-head"><h1>Published resolutions</h1></div>
+      <p class="lede">Every resolution the council has presented and published, newest first.</p>
+      <div class="filters">
+        <label class="grow">Search<input type="search" id="q" placeholder="Search titles, numbers and summaries"></label>
+        <label>Category<select id="cat"><option value="">Any category</option></select></label>
+        <label>Year<select id="year"><option value="">Any year</option></select></label>
+      </div>
+      <p class="quiet" id="count" aria-live="polite"></p>
+      <div class="pubs" id="list"><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div>
+    </div>
+  </main>
+
+  <footer class="site-footer"><p>Student Legislature. <a href="/portal/">Council portal</a></p></footer>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/assets/js/public.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Legislature | Resolutions and members</title>
+  <meta name="description" content="Published resolutions and members of the Student Legislature.">
+  <script>try { var t = localStorage.getItem('reso-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="home">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="/"><span class="brand-seal" aria-hidden="true">SL</span><span class="brand-text"><strong>Student Legislature</strong><small>Resolutions and members</small></span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/" aria-current="page">Home</a>
+        <a href="/resolutions.html">Resolutions</a>
+        <a href="/#members">Members</a>
+        <button type="button" class="icon-btn" id="theme-btn"></button>
+        <a class="btn" href="/portal/">Council portal</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main" id="main">
+    <section class="landing-hero">
+      <div>
+        <h1>What the council has decided, in one place.</h1>
+        <p class="lead">Read every resolution the Student Legislature has presented and published, and see who represents you.</p>
+        <form class="hero-search" action="/resolutions.html" role="search">
+          <label class="sr-only" for="hero-q">Search resolutions</label>
+          <input id="hero-q" name="q" type="search" placeholder="Search resolutions, e.g. library or budget">
+          <button class="btn btn-lg" type="submit">Search</button>
+        </form>
+      </div>
+      <aside class="next-card glass" id="next-card" aria-live="polite">
+        <div class="sk sk-line short"></div><div class="sk sk-h" style="width:80%"></div><div class="sk sk-line"></div>
+      </aside>
+    </section>
+
+    <svg class="wave" viewBox="0 0 1200 90" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="currentColor" d="M0 50 C 150 10, 300 90, 450 50 S 750 10, 900 50 S 1150 90, 1300 50 V 90 H 0 Z"/>
+      <path fill="currentColor" d="M0 65 C 200 35, 350 95, 550 62 S 850 30, 1000 66 S 1200 90, 1300 60 V 90 H 0 Z"/>
+    </svg>
+
+    <section class="section" aria-labelledby="latest-h">
+      <div class="section-head"><h2 id="latest-h">Latest resolutions</h2><a href="/resolutions.html">See all published resolutions</a></div>
+      <div class="pubs" id="latest"><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div>
+    </section>
+
+    <section class="section" id="members" aria-labelledby="members-h">
+      <div class="section-head"><h2 id="members-h">Members</h2><p>The people who represent you in the Student Legislature.</p></div>
+      <div id="member-list"><div class="members"><div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row"></div></div></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Student Legislature. Resolutions appear here after the council presents and publishes them.</p>
+    <p><a href="/portal/">Council members: log in to the portal</a></p>
+  </footer>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/assets/js/public.js"></script>
+</body>
+</html>
