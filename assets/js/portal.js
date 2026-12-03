@@ -34,7 +34,7 @@ async function refresh() {
     sb.from('profiles').select('*').order('created_at'),
     sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(40),
   ];
-  if (isAdmin()) q.push(sb.from('email_queue').select('*').order('created_at', { ascending: false }).limit(100), sb.from('group_photos').select('*'));
+  if (isSuper()) q.push(sb.from('email_queue').select('*').order('created_at', { ascending: false }).limit(100), sb.from('group_photos').select('*'));
   const res = await Promise.all(q);
   const bad = res.find((r) => r.error);
   if (bad) throw bad.error;
@@ -171,7 +171,7 @@ function viewCheckEmail(email) {
 // ======================================================================
 function navItems() {
   const items = [['dashboard', 'Dashboard'], ['submit', 'Submit a resolution'], ['resolutions', 'All resolutions'], ['sessions', 'Sessions & agenda']];
-  if (isAdmin()) {
+  if (isSuper()) {
     const pending = D.members.filter((m) => m.status === 'pending').length;
     items.push(['members', 'Members', pending], ['stats', 'Author stats'], ['outbox', 'Email outbox'], ['categories', 'Categories']);
   }
@@ -202,7 +202,7 @@ function renderShell(page) {
   meCard.setAttribute('aria-label', `My profile: ${st.me.full_name}, ${roleLabel(st.me)}`);
   meCard.innerHTML = `<span class="me-photo" aria-hidden="true">${myPhoto ? `<img src="${esc(myPhoto)}" alt="">` : esc(initials(st.me.full_name))}</span>
     <span class="me-text"><strong>${esc(st.me.full_name)}</strong><small>${st.me.is_super && isAdmin() ? 'Super admin' : ROLE_NAMES[st.me.role]}</small><span class="me-edit">${myPhoto ? 'Edit profile' : 'Add your photo'}</span></span>`;
-  $('#admin-actions').innerHTML = isAdmin()
+  $('#admin-actions').innerHTML = isSuper()
     ? '<button type="button" class="btn btn-sm" data-action="nightly" title="Closes past sessions, carries over unpresented resolutions and queues reminders. This also runs automatically every night at 12:05 a.m.">Run nightly job now</button>' : '';
   renderBell();
   themeButton($('#theme-btn'));
@@ -323,7 +323,7 @@ function viewDashboard() {
     const missing = D.resolutions.filter((r) => r.status === 'submitted' && !r.file_path);
     const block = (title, note, list, empty) => `<section class="block"><div class="block-head"><h2>${title}</h2><p>${note}</p></div>
       ${list.length ? `<div class="rows stagger">${list.map(resoRow).join('')}</div>` : `<p class="quiet">${empty}</p>`}</section>`;
-    body = (pending.length ? `<section class="block"><div class="notice"><strong>${plural(pending.length, 'account')} waiting for approval.</strong> ${pending.map((m) => esc(m.full_name)).join(', ')}. <a href="#/members">Review accounts</a></div></section>` : '') +
+    body = (pending.length && isSuper() ? `<section class="block"><div class="notice"><strong>${plural(pending.length, 'account')} waiting for approval.</strong> ${pending.map((m) => esc(m.full_name)).join(', ')}. <a href="#/members">Review accounts</a></div></section>` : '') +
       block('Flagged carry-overs', 'Carried over twice or more. Follow up with the author.', flagged, 'Nothing flagged. Every resolution is on track.') +
       block('Waiting to be published', 'Presented in session. Review the summary, then publish to the public website.', waiting, 'Nothing waiting. Everything presented is published.') +
       block('Missing files', 'Submitted without the final file. Authors get reminders automatically.', missing, 'Every submitted resolution has a file.');
@@ -699,10 +699,10 @@ function route() {
 async function render(opts) {
   const o = opts || {};
   const { page, arg } = route();
-  const adminOnly = ['members', 'stats', 'outbox', 'categories'];
+  const superOnly = ['members', 'stats', 'outbox', 'categories'];
   let html;
-  if (adminOnly.includes(page) && !isAdmin()) {
-    html = emptyState('Only the Communication Committee can open this page.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>');
+  if (superOnly.includes(page) && !isSuper()) {
+    html = emptyState('Only the super admin can open this page.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>');
   } else {
     const views = {
       dashboard: viewDashboard, resolutions: viewResolutions, resolution: () => viewResolution(arg), submit: viewSubmit,
