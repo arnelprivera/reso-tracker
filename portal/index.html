@@ -18,13 +18,12 @@
       <a class="brand" href="#/dashboard"><span class="brand-seal" aria-hidden="true">SL</span><span class="brand-text"><strong>Council portal</strong><small>Student Legislature</small></span></a>
       <nav id="nav" aria-label="Portal"></nav>
       <div class="side-foot">
-        <button type="button" class="tour-btn" data-action="tour-start">
-          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg>
-          Take the tour
-        </button>
-        <div class="me-card" id="me-card"></div>
+        <a class="me-card" id="me-card" href="#/profile"></a>
         <a href="/" target="_blank" rel="noopener">View the public website</a>
-        <button type="button" class="link-btn" data-action="logout">Log out</button>
+        <button type="button" class="logout-btn" data-action="logout">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+          Log out
+        </button>
       </div>
     </aside>
     <div class="main-wrap">
@@ -52,21 +51,6 @@
     <ul class="cmdk-list" id="cmdk-list" role="listbox"></ul>
     <div class="cmdk-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
   </dialog>
-
-  <div id="tour" hidden>
-    <div class="tour-spot"></div>
-    <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-      <p class="tour-step"></p>
-      <h2 id="tour-title"></h2>
-      <p class="tour-text"></p>
-      <div class="tour-dots" aria-hidden="true"></div>
-      <div class="btn-row">
-        <button type="button" class="btn btn-quiet btn-sm" data-action="tour-prev">Back</button>
-        <button type="button" class="btn btn-sm" data-action="tour-next">Next</button>
-        <button type="button" class="link-btn" data-action="tour-end">End tour</button>
-      </div>
-    </div>
-  </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="/assets/js/portal.js"></script>

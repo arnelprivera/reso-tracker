@@ -195,7 +195,12 @@ function renderShell(page) {
   const active = { resolution: 'resolutions', agenda: 'sessions' }[page] || page;
   $('#nav').innerHTML = navItems().map(([id, label, count]) =>
     `<a href="#/${id}" class="${active === id ? 'active' : ''}"${active === id ? ' aria-current="page"' : ''}>${label}${count ? `<span class="count">${count}</span>` : ''}</a>`).join('');
-  $('#me-card').innerHTML = `<span class="avatar sm" aria-hidden="true">${esc(initials(st.me.full_name))}</span><span>${esc(st.me.full_name)}<small>${ROLE_NAMES[st.me.role]}</small></span>`;
+  const myPhoto = photoUrl(st.me.photo_url);
+  const meCard = $('#me-card');
+  meCard.classList.toggle('active', page === 'profile');
+  meCard.setAttribute('aria-label', `My profile: ${st.me.full_name}, ${ROLE_NAMES[st.me.role]}`);
+  meCard.innerHTML = `<span class="me-photo" aria-hidden="true">${myPhoto ? `<img src="${esc(myPhoto)}" alt="">` : esc(initials(st.me.full_name))}</span>
+    <span class="me-text"><strong>${esc(st.me.full_name)}</strong><small>${ROLE_NAMES[st.me.role]}</small><span class="me-edit">${myPhoto ? 'Edit profile' : 'Add your photo'}</span></span>`;
   $('#admin-actions').innerHTML = isAdmin()
     ? '<button type="button" class="btn btn-sm" data-action="nightly" title="Closes past sessions, carries over unpresented resolutions and queues reminders. This also runs automatically every night at 12:05 a.m.">Run nightly job now</button>' : '';
   renderBell();
@@ -784,55 +789,6 @@ function goCmdk(i) {
   if (location.hash === it.href) navigate(); else location.hash = it.href;
 }
 
-// ---------- Guided tour ----------
-const TOUR_ALL = [
-  { route: '#/dashboard', sel: '.hero', title: 'The next session', text: 'The dashboard counts down to the next session. The docket below shows each session as a column, with every resolution as a slip. Amber badges count carry-overs, and a slip turns coral when it has been carried over twice.' },
-  { sel: '#bell', title: 'Notifications', text: 'Reminders, carry-overs, approvals and newly published resolutions appear here.' },
-  { sel: '.search-btn', title: 'Quick search', text: 'Press Ctrl+K anywhere to jump to a resolution, session or page.' },
-  { route: '#/submit', sel: '.dropzone', title: 'Submitting', text: 'Drag your PDF or Word file here. As you type the title, the portal suggests a category and tags and warns about similar resolutions.' },
-  { admin: true, sel: '#admin-actions', title: 'Nightly job', text: 'Every night at 12:05 a.m. the system closes past sessions, carries over anything not presented and queues reminders. Press this to run it right now.' },
-  { admin: true, route: '#/members', sel: 'main h1', title: 'Approving members', text: 'Senators and the Governor sign up themselves. Approve the real ones here so they can submit and appear on the public website.' },
-  { admin: true, route: '#/sessions', sel: 'main h1', title: 'Sessions', text: 'Add session dates here. Resolutions are due at the next session, and you close a session after the meeting.' },
-  { sel: '.side-foot a[href="/"]', title: 'The public website', text: 'Visitors see the member list and every published resolution there. They don\'t need an account.' },
-];
-let tour = []; let tourIdx = -1;
-async function showTourStep(i) {
-  tourIdx = i;
-  const step = tour[i];
-  if (step.route && location.hash !== step.route) { location.hash = step.route; await wait(reduced() ? 400 : 900); }
-  if (tourIdx !== i) return;
-  const el = $(step.sel);
-  $('.tour-step').textContent = `Step ${i + 1} of ${tour.length}`;
-  $('#tour-title').textContent = step.title;
-  $('.tour-text').textContent = step.text;
-  $('.tour-dots').innerHTML = tour.map((_, j) => `<span class="${j === i ? 'on' : ''}"></span>`).join('');
-  $('[data-action="tour-prev"]').disabled = i === 0;
-  $('[data-action="tour-next"]').textContent = i === tour.length - 1 ? 'Finish' : 'Next';
-  if (el) { el.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); await wait(reduced() ? 0 : 350); }
-  positionTour();
-  $('[data-action="tour-next"]').focus();
-}
-function positionTour() {
-  if (tourIdx < 0) return;
-  const el = $(tour[tourIdx].sel);
-  const spot = $('.tour-spot'); const card = $('.tour-card');
-  const vw = window.innerWidth; const vh = window.innerHeight;
-  const cw = card.offsetWidth; const ch = card.offsetHeight;
-  if (!el || !el.getClientRects().length) {
-    Object.assign(spot.style, { top: `${vh / 2}px`, left: `${vw / 2}px`, width: '0px', height: '0px' });
-    Object.assign(card.style, { top: `${(vh - ch) / 2}px`, left: `${(vw - cw) / 2}px` });
-    return;
-  }
-  const r = el.getBoundingClientRect(); const p = 8;
-  const top = Math.max(4, r.top - p); const bottom = Math.min(vh - 4, r.bottom + p);
-  Object.assign(spot.style, { top: `${top}px`, left: `${r.left - p}px`, width: `${r.width + p * 2}px`, height: `${bottom - top}px` });
-  let ct = bottom + 14;
-  if (ct + ch > vh - 10) ct = top - ch - 14;
-  if (ct < 10) ct = Math.max(10, vh - ch - 20);
-  Object.assign(card.style, { top: `${ct}px`, left: `${Math.min(Math.max(12, r.left), vw - cw - 12)}px` });
-}
-function startTour() { tour = TOUR_ALL.filter((s) => !s.admin || isAdmin()); $('#tour').hidden = false; showTourStep(0); }
-function endTour() { tourIdx = -1; $('#tour').hidden = true; }
 
 // ---------- Actions ----------
 async function setStatus(id, status, summary, undoTo, msg) {
@@ -960,10 +916,6 @@ const actions = {
     if (!cur.includes(tag)) cur.push(tag);
     input.value = cur.join(', ');
   },
-  'tour-start': startTour,
-  'tour-next': () => (tourIdx >= tour.length - 1 ? endTour() : showTourStep(tourIdx + 1)),
-  'tour-prev': () => tourIdx > 0 && showTourStep(tourIdx - 1),
-  'tour-end': endTour,
 };
 
 const forms = {
@@ -1098,11 +1050,8 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
-    if (tourIdx >= 0) { endTour(); return; }
     if (st.bellOpen) { st.bellOpen = false; renderBell(); }
   }
-  if (tourIdx >= 0 && e.key === 'ArrowRight') actions['tour-next']();
-  if (tourIdx >= 0 && e.key === 'ArrowLeft') actions['tour-prev']();
 });
 
 // Drag and drop: files onto drop zones, agenda items to reorder
@@ -1164,8 +1113,6 @@ document.addEventListener('drop', (e) => {
   } else handleUpload(z.dataset.drop, f, z);
 });
 
-window.addEventListener('resize', positionTour);
-window.addEventListener('scroll', () => { if (tourIdx >= 0) positionTour(); }, { passive: true });
 window.addEventListener('hashchange', () => {
   if (!st.session) { route().page === 'signup' ? viewSignup() : viewLogin(); return; }
   navigate();

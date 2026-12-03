@@ -135,10 +135,20 @@ svg.i { width: 18px; height: 18px; flex-shrink: 0; }
 .side-foot { margin-top: auto; font-size: 0.82rem; color: var(--side-muted); padding: 0 8px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .side-foot p { margin: 0; }
 .side-foot a, .side-foot .link-btn { color: #fff; }
-.me-card { display: flex; gap: 10px; align-items: center; color: #fff; }
-.me-card small { display: block; color: var(--side-muted); }
-.tour-btn { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 8px 12px; font: 600 0.85rem var(--sans); cursor: pointer; width: 100%; text-align: left; display: flex; gap: 8px; align-items: center; }
-.tour-btn:hover { background: rgba(255,255,255,0.18); }
+.side-foot a.me-card { display: flex; gap: 12px; align-items: center; color: #fff; text-decoration: none; width: 100%; padding: 10px; margin: 0 -8px; box-sizing: content-box;
+  border-radius: 12px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); transition: background 0.2s; }
+.side-foot a.me-card:hover, .side-foot a.me-card.active { background: rgba(255,255,255,0.15); }
+.me-photo { width: 44px; height: 54px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: grid; place-items: center;
+  background: linear-gradient(160deg, #2BA3C9, var(--primary)); font: 600 0.95rem var(--sans); color: #fff; }
+.me-photo img { width: 100%; height: 100%; object-fit: cover; }
+.me-text { min-width: 0; }
+.me-text strong { display: block; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-text small { display: block; color: var(--side-muted); }
+.me-edit { display: block; margin-top: 2px; font-size: 0.76rem; color: #8FD3F5; text-decoration: underline; text-underline-offset: 2px; }
+.logout-btn { width: 100%; display: flex; gap: 8px; align-items: center; justify-content: center; padding: 9px 12px; border-radius: 10px; cursor: pointer;
+  font: 600 0.86rem var(--sans); color: #fff; background: rgba(201, 64, 47, 0.22); border: 1px solid rgba(240, 133, 116, 0.45); transition: background 0.2s; }
+.logout-btn:hover { background: rgba(201, 64, 47, 0.4); }
+.logout-btn .i { width: 16px; height: 16px; }
 
 .main-wrap { min-width: 0; }
 .topbar { display: flex; align-items: center; gap: 14px; padding: 10px 28px; position: sticky; top: 0; z-index: 10; flex-wrap: wrap; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border-bottom: 1px solid var(--glass-border); }
