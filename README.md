@@ -43,8 +43,27 @@ After that, you approve everyone else, and can make other members Committee from
 
 Import the GitHub repository at vercel.com (framework preset: Other, no build command, output directory: root). Every push to `main` redeploys.
 
+## API keys (Gemini and Gmail)
+
+The code that uses them is in `supabase/functions/` and is already deployed to Supabase:
+
+| Folder | What it does | Runs |
+|---|---|---|
+| `ai-summary` | Reads a submitted PDF with Google Gemini and drafts a summary, tags and category | Right after a submit or file upload, or from **Redraft with AI** |
+| `send-emails` | Sends the queued reminder emails from the council Gmail (port 465) | Every 10 minutes (Supabase cron) |
+
+**Never put keys in this repository.** Add them in the Supabase dashboard, **Edge Functions > Secrets**:
+
+| Name | Value |
+|---|---|
+| `GEMINI_API_KEY` | From https://aistudio.google.com/apikey (free tier) |
+| `GMAIL_USER` | The council Gmail address |
+| `GMAIL_APP_PASSWORD` | A Google app password: Google Account > Security > 2-Step Verification (turn on) > App passwords |
+
+Without the keys nothing breaks: summaries are drafted in the browser instead, and emails wait in **Email outbox** while members still get portal notifications.
+
+To change a function, edit it here and redeploy with the Supabase CLI: `npx supabase functions deploy ai-summary --project-ref sffbtkxrlgowvumfmmhw`.
+
 ## Not turned on yet
 
-- **Sending email from Gmail.** Emails are queued in `email_queue` (see **Email outbox** in the portal) and members get the same messages as portal notifications. Sending needs a Supabase Edge Function plus a Gmail app password.
-- **Gemini summaries.** The portal drafts summaries, tags, categories and duplicate warnings in the browser. A Gemini Edge Function can replace the draft summary later; the Committee reviews every summary before it goes public either way.
-- **Password reset** needs custom SMTP.
+- **Password reset** needs custom SMTP in Supabase Auth.

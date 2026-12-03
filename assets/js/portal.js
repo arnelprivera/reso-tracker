@@ -383,8 +383,10 @@ function aiPanel(r) {
   const summary = r.summary
     ? `<p>${esc(r.summary)}</p><p class="quiet">${r.summary_status === 'approved' ? 'Approved. This summary is on the public website.' : 'Draft. It goes public only after the Communication Committee approves it.'}</p>`
     : '<p class="quiet">No summary yet.</p>';
+  const canAsk = r.summary_status !== 'approved' && (r.author_id === st.uid || isAdmin());
   return `<section class="panel ai"><h2>Summary and tags <span class="sim">auto-drafted</span></h2>
     ${summary}
+    ${canAsk ? `<button type="button" class="btn btn-quiet btn-sm" data-action="ai-summary" data-id="${r.id}">Redraft with AI${r.file_type === 'pdf' ? ' from the PDF' : ''}</button>` : ''}
     <h3>Tags</h3><p class="tags">${(r.tags || []).length ? r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('') : '<span class="quiet">None</span>'}</p>
     <h3>Similar resolutions</h3>
     ${sim.length ? `<ul class="similar">${sim.map(({ r: x }) => `<li><a href="#/resolution/${x.id}">${esc(x.number)}</a> ${esc(x.title)}</li>`).join('')}</ul>` : '<p class="quiet">No similar resolutions found.</p>'}</section>`;
@@ -610,6 +612,22 @@ function photoPicker(kind, id, url, name, wide) {
     </span></div>`;
 }
 
+// Gemini summary (Edge Function ai-summary). Runs in the background; if it fails or no
+// key is set, the summary drafted in the browser stays and nothing breaks.
+async function askAI(id, quiet = true) {
+  try {
+    const { data, error } = await sb.functions.invoke('ai-summary', { body: { id } });
+    if (error || !data || !data.ok) {
+      if (!quiet) toast(`AI summary isn't available right now${data && data.reason ? ` (${data.reason})` : ''}. The current draft stays.`, { error: true });
+      return;
+    }
+    if (location.hash === '#/resolution/' + id) await reload();
+    toast('AI drafted a summary and tags. Review them before publishing.');
+  } catch (e) {
+    if (!quiet) toast('AI summary failed. ' + errText(e), { error: true });
+  }
+}
+
 async function savePhoto(kind, id, url) {
   let res;
   if (kind === 'self') res = await sb.from('profiles').update({ photo_url: url }).eq('id', st.uid);
@@ -745,6 +763,7 @@ async function handleUpload(id, f, zone) {
     await sb.from('resolution_events').insert({ resolution_id: id, actor_id: st.uid, text: `${replacing ? 'Replaced the file with' : 'Uploaded'} ${f.name}` });
     await reload();
     toast(`Uploaded ${f.name}.`);
+    askAI(id);
   } catch (e) {
     toast('Upload failed. ' + errText(e), { error: true });
     const p = zone && zone.querySelector('.progress'); if (p) p.remove();
@@ -904,6 +923,11 @@ const actions = {
   print: () => window.print(),
   'member-approve': (id) => { const m = D.members.find((x) => x.id === id); return setMember(id, m.role, 'approved', `Approved ${m.full_name}.`); },
   'member-reject': (id) => { const m = D.members.find((x) => x.id === id); if (m.status === 'approved' && !confirm(`Remove ${m.full_name}'s access? They can't submit resolutions or appear on the public website until approved again.`)) return null; return setMember(id, m.role, 'rejected', `${m.full_name} no longer has access.`); },
+  async 'ai-summary'(id, btn) {
+    busy(btn, true);
+    await askAI(id, false);
+    busy(btn, false);
+  },
   async 'photo-remove'(id, btn) {
     busy(btn, true);
     try { await savePhoto(btn.dataset.kind, id, null); await reload(); toast('Photo removed.'); }
@@ -963,6 +987,7 @@ const forms = {
       if (error) throw error;
       location.hash = '#/resolution/' + data.id;
       toast(`Submitted ${data.number}.`);
+      askAI(data.id);
     } catch (e) {
       busy(btn, false);
       errBox.textContent = 'Couldn\'t submit. ' + errText(e);
