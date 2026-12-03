@@ -12,7 +12,7 @@ function failBox(msg) {
 }
 
 function card(r, i) {
-  return `<a class="pub" href="/resolution.html?id=${r.id}" style="animation:page-in .45s both; animation-delay:${(i || 0) * 50}ms">
+  return `<a class="pub" href="/resolution.html?id=${r.id}" style="--i:${Math.min(i || 0, 8)}">
     <span class="pub-head"><span class="num">${esc(r.number)}</span><span>${r.status === 'archived' ? 'Archived' : `Published ${fmt(r.published_at)}`}</span></span>
     <span class="pub-title">${esc(r.title)}</span>
     ${r.summary ? `<span class="pub-sum">${esc(r.summary)}</span>` : ''}
@@ -76,13 +76,40 @@ async function home() {
     if (!people.length) return '';
     const g = gp.find((x) => x.role === role);
     const banner = g && photoUrl(g.photo_url);
-    return `<div class="member-group">
+    const anchor = { governor: 'governor', senator: 'senators', admin: 'committee' }[role];
+    return `<div class="member-group" id="${anchor}">
       ${banner ? `<figure class="group-banner"><img src="${esc(banner)}" alt="${esc(label)} of the Student Legislature" loading="lazy"><span class="group-banner-title" aria-hidden="true">${esc(label)}</span></figure>` : ''}
       <div class="member-group-head"><h3>${label}</h3>${note ? `<p class="quiet">${note}</p>` : ''}</div>
       <div class="portraits">${people.map((p, i) => portrait(p, title, i)).join('')}</div></div>`;
   }).join('');
   ml.innerHTML = html || '<div class="empty"><p>The member list appears here once the council\'s accounts are approved.</p></div>';
+  reveal(document);
+  // The member list loads after the page, so jump to #governor / #senators once it exists
+  const target = location.hash.length > 1 && (document.getElementById(location.hash.slice(1)) || (['#governor', '#senators', '#committee'].includes(location.hash) && $('#members')));
+  if (target) target.scrollIntoView({ block: 'start' });
 }
+
+// ---------- Entrance effects ----------
+// Cards and headings rise in (portraits surface from below) as they scroll into view.
+const motionOK = !window.matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window;
+if (motionOK) document.documentElement.classList.add('reveal-on');
+const io = motionOK ? new IntersectionObserver((entries) => entries.forEach((e) => {
+  if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+}), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 }) : null;
+function reveal(root) {
+  if (!io) return;
+  root.querySelectorAll('.section-head, .member-group-head, .portraits, .group-banner, .pubs, .filters').forEach((el) => {
+    if (el.classList.contains('rv')) return;
+    el.classList.add('rv');
+    io.observe(el);
+  });
+}
+reveal(document);
+// Same-page anchor links (#governor, #senators) on the home page
+window.addEventListener('hashchange', () => {
+  const t = document.getElementById(location.hash.slice(1));
+  if (t) t.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto', block: 'start' });
+});
 
 // ---------- All published ----------
 async function list() {
