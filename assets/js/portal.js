@@ -6,7 +6,7 @@ import * as ai from './ai.js';
 
 // ---------- State ----------
 const st = { session: null, me: null, uid: null, bellOpen: false, lastUnread: null, celebrate: null, navToken: 0 };
-const D = { sessions: [], categories: [], resolutions: [], members: [], notes: [], outbox: [], groupPhotos: [] };
+const D = { sessions: [], categories: [], resolutions: [], members: [], notes: [], groupPhotos: [] };
 const ROLE_NAMES = { admin: 'Communication Committee', senator: 'Senator', governor: 'Governor' };
 const STATUS = { submitted: 'Submitted', presented: 'Presented', published: 'Published', archived: 'Archived' };
 const MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
@@ -21,7 +21,14 @@ const catName = (id) => (D.categories.find((c) => c.id === id) || {}).name || 'U
 const authorName = (r) => (r.author && r.author.full_name) || 'Unknown member';
 const upcoming = () => D.sessions.filter((s) => s.status === 'upcoming').sort((a, b) => a.session_date.localeCompare(b.session_date));
 const nextSession = () => upcoming()[0] || null;
-const sessionForNew = () => upcoming().find((s) => s.session_date >= todayPH()) || null;
+// Submissions for a session close at its deadline (or when the session starts, if no deadline was set)
+const closesAt = (s) => new Date(s.submission_deadline || `${s.session_date}T${(s.session_time || '13:00:00').slice(0, 8)}+08:00`);
+const isOpen = (s) => s.status === 'upcoming' && closesAt(s) > new Date();
+const sessionForNew = () => upcoming().find(isOpen) || null;
+const fmtWhen = (d) => d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+// <input type="datetime-local"> works in Philippine time
+const toLocalInput = (d) => new Date(d.getTime() + 8 * 3600000).toISOString().slice(0, 16);
+const fromLocalInput = (v) => (v ? new Date(v + ':00+08:00').toISOString() : null);
 const isFlagged = (r) => r.status === 'submitted' && r.carry_count >= 2;
 const sortedSessions = () => [...D.sessions].sort((a, b) => a.session_date.localeCompare(b.session_date));
 
@@ -34,13 +41,12 @@ async function refresh() {
     sb.from('profiles').select('*').order('created_at'),
     sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(40),
   ];
-  if (isSuper()) q.push(sb.from('email_queue').select('*').order('created_at', { ascending: false }).limit(100), sb.from('group_photos').select('*'));
+  if (isSuper()) q.push(sb.from('group_photos').select('*'));
   const res = await Promise.all(q);
   const bad = res.find((r) => r.error);
   if (bad) throw bad.error;
   [D.sessions, D.categories, D.resolutions, D.members, D.notes] = res.slice(0, 5).map((r) => r.data);
-  D.outbox = res[5] ? res[5].data : [];
-  D.groupPhotos = res[6] ? res[6].data : [];
+  D.groupPhotos = res[5] ? res[5].data : [];
   const mine = D.members.find((m) => m.id === st.uid);
   if (mine) st.me = mine;
 }
@@ -171,9 +177,10 @@ function viewCheckEmail(email) {
 // ======================================================================
 function navItems() {
   const items = [['dashboard', 'Dashboard'], ['submit', 'Submit a resolution'], ['resolutions', 'All resolutions'], ['sessions', 'Sessions & agenda']];
+  if (isAdmin()) items.push(['stats', 'Author stats']);
   if (isSuper()) {
     const pending = D.members.filter((m) => m.status === 'pending').length;
-    items.push(['members', 'Members', pending], ['stats', 'Author stats'], ['outbox', 'Email outbox'], ['categories', 'Categories']);
+    items.push(['members', 'Members', pending], ['categories', 'Categories']);
   }
   return items; // My profile opens from the profile card at the bottom of the sidebar
 }
@@ -452,9 +459,18 @@ async function viewResolution(id) {
 
 function viewSubmit() {
   const ns = sessionForNew();
+  if (!ns) {
+    const last = upcoming().filter((s) => !isOpen(s)).pop();
+    return `<div class="page-head"><h1>Submit a resolution</h1></div>
+      ${emptyState(`Submissions are closed${last ? ` for ${esc(last.title)}. They closed ${fmtWhen(closesAt(last))}` : ''}. You'll get a notification and an email when the Communication Committee opens the next session.`,
+        isAdmin() ? '<a class="btn" href="#/sessions">Open a session</a>' : '<a class="btn btn-quiet" href="#/dashboard">Go to your dashboard</a>')}`;
+  }
+  const left = closesAt(ns) - new Date();
+  const soon = left < 86400000 * 2;
   return `<div class="page-head"><h1>Submit a resolution</h1></div>
     <form class="form" data-form="submit" novalidate>
-      <p class="due-note">${ns ? `It goes on the agenda for <strong>${esc(ns.title)}, ${fmtLong(ns.session_date)}</strong>. If it isn't presented then, it moves to the next session automatically.` : 'No upcoming session is scheduled yet. Your resolution joins the next session once the Communication Committee adds it.'}</p>
+      <input type="hidden" name="session" value="${ns.id}">
+      <p class="due-note${soon ? ' is-soon' : ''}">Submissions for <strong>${esc(ns.title)}, ${fmtLong(ns.session_date)}</strong> are open until <strong>${fmtWhen(closesAt(ns))}</strong>. They close automatically after that. If it isn't presented at the session, it moves to the next one.</p>
       <label for="f-title">Title</label>
       <input id="f-title" name="title" data-live="title" required maxlength="200" placeholder="e.g. Extending canteen hours during exam week" autocomplete="off">
       <div id="dupe-warn" aria-live="polite"></div>
@@ -466,7 +482,7 @@ function viewSubmit() {
       <div id="tag-suggest" class="suggest"></div>
       <label for="f-file">File <span class="opt">optional for now</span></label>
       ${dropzone('f-file', { name: 'file', label: 'Drop the resolution file here' })}
-      <p class="quiet">Don't have the final file yet? Submit without it. You'll get reminders 3 days before, 1 day before and on the session day until you upload it.</p>
+      <p class="quiet">Don't have the final file yet? Submit without it before the deadline, then upload it later. You'll get reminders by email and in the portal.</p>
       <p id="form-error" class="form-error" role="alert"></p>
       <div class="btn-row"><button class="btn" type="submit">Submit resolution</button><a class="btn btn-quiet" href="#/dashboard">Cancel</a></div>
     </form>`;
@@ -476,11 +492,12 @@ function viewSessions() {
   const list = sortedSessions().reverse();
   const ns = nextSession();
   return `<div class="page-head"><h1>Sessions & agenda</h1></div>
-    <p class="lede">Resolutions are due at the next session after they're submitted. When a session closes, anything not presented moves to the following session.</p>
+    <p class="lede">Each session has its own submission deadline. Submissions close automatically when it passes, and every member is emailed when a session opens and 3 days, 1 day and on the day before it closes. When a session is held, anything not presented moves to the following session.</p>
     ${isAdmin() ? `<form class="inline-form" data-form="add-session">
       <label>Date<input type="date" name="date" required></label>
       <label>Time<input type="time" name="time" value="13:00" required></label>
       <label class="grow">Title<input name="title" placeholder="e.g. Regular Session 1" required></label>
+      <label>Submissions close<input type="datetime-local" name="deadline" required></label>
       <button class="btn" type="submit">Add session</button></form>` : ''}
     <div class="rows stagger">${list.length ? list.map((s) => {
       const rs = D.resolutions.filter((r) => r.session_id === s.id);
@@ -489,8 +506,9 @@ function viewSessions() {
       const canClose = isAdmin() && s.status === 'upcoming' && s.session_date <= todayPH();
       return `<div class="row session-row${s === ns ? ' is-next' : ''}">
         <span class="num">${fmt(s.session_date, { day: 'numeric', month: 'short', year: undefined })}</span>
-        <span class="row-main"><span class="row-title">${esc(s.title)}</span><span class="row-meta">${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}. ${s.status === 'held' ? `${plural(presented, 'resolution')} presented` : `${plural(onAgenda, 'resolution')} on the agenda`}</span></span>
-        <span class="row-badges">${s.status === 'held' ? chip('muted', 'Held') : s === ns ? chip('st-presented', 'Next session') : chip('muted', 'Upcoming')}
+        <span class="row-main"><span class="row-title">${esc(s.title)}</span><span class="row-meta">${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}. ${s.status === 'held' ? `${plural(presented, 'resolution')} presented` : `${plural(onAgenda, 'resolution')} on the agenda. ${isOpen(s) ? 'Submissions close' : 'Submissions closed'} ${fmtWhen(closesAt(s))}`}</span>
+          ${isAdmin() && s.status === 'upcoming' ? `<form class="deadline-form" data-form="set-deadline" data-id="${s.id}"><label>Submission deadline<input type="datetime-local" name="deadline" value="${toLocalInput(closesAt(s))}" required></label><button class="btn btn-quiet btn-sm" type="submit">Save deadline</button></form>` : ''}</span>
+        <span class="row-badges">${s.status === 'held' ? chip('muted', 'Held') : isOpen(s) ? chip('st-presented', 'Open for submissions') : chip('muted', 'Submissions closed')}
           <a class="btn btn-quiet btn-sm" href="#/agenda/${s.id}">${s.status === 'held' ? 'View' : 'Agenda'}</a>
           ${canClose ? `<button type="button" class="btn btn-sm" data-action="close-session" data-id="${s.id}">Close session</button>` : ''}</span></div>`;
     }).join('') : emptyState(isAdmin() ? 'No sessions yet. Add the first one above.' : 'No sessions scheduled yet.')}</div>`;
@@ -604,16 +622,6 @@ function viewStats() {
     }).join('') : emptyState('Stats appear once approved members submit resolutions.')}</div>`;
 }
 
-function viewOutbox() {
-  return `<div class="page-head"><h1>Email outbox</h1></div>
-    <div class="notice info">Reminder, carry-over and flag emails are queued here by the nightly job. Sending them from the council Gmail turns on once a Gmail app password is added to Supabase. Until then, the same messages reach people through portal notifications.</div>
-    ${D.outbox.length ? `<div class="mails stagger">${D.outbox.map((m) => `<article class="mail k-${m.kind}">
-      <header><strong>${esc(m.subject)}</strong><time>${fmt(m.created_at)}</time></header>
-      <p class="mail-to">To ${esc(m.to_email)}. ${m.status === 'sent' ? 'Sent' : m.status === 'failed' ? 'Failed to send' : 'Queued'}</p>
-      <p class="mail-body">${esc(m.body)}</p></article>`).join('')}</div>`
-      : emptyState('No emails queued yet. Reminders are queued 3 days before, 1 day before and on the day of each session.')}`;
-}
-
 function viewCategories() {
   return `<div class="page-head"><h1>Categories</h1></div>
     <p class="lede">Categories organize resolutions in the portal and on the public website.</p>
@@ -699,15 +707,17 @@ function route() {
 async function render(opts) {
   const o = opts || {};
   const { page, arg } = route();
-  const superOnly = ['members', 'stats', 'outbox', 'categories'];
+  const superOnly = ['members', 'categories'];
   let html;
   if (superOnly.includes(page) && !isSuper()) {
     html = emptyState('Only the super admin can open this page.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>');
+  } else if (page === 'stats' && !isAdmin()) {
+    html = emptyState('Only the Communication Committee can open this page.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>');
   } else {
     const views = {
       dashboard: viewDashboard, resolutions: viewResolutions, resolution: () => viewResolution(arg), submit: viewSubmit,
       sessions: viewSessions, agenda: () => viewAgenda(arg), members: viewMembers, stats: viewStats,
-      outbox: viewOutbox, categories: viewCategories, profile: viewProfile,
+      categories: viewCategories, profile: viewProfile,
     };
     html = await (views[page] || (() => emptyState('This page doesn\'t exist.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>')))();
   }
@@ -1023,7 +1033,7 @@ const forms = {
       const tags = f.tags.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
       const cat = f.category.value;
       const row = {
-        title, category_id: cat || null, tags: tags.length ? tags : ai.suggestTags(title),
+        title, category_id: cat || null, session_id: f.session.value || null, tags: tags.length ? tags : ai.suggestTags(title),
         summary: ai.draftSummary(title, catName(cat)), summary_status: 'draft', ...fileFields,
       };
       const { data, error } = await sb.from('resolutions').insert(row).select('id, number').single();
@@ -1038,13 +1048,26 @@ const forms = {
   },
   async 'add-session'(f) {
     const btn = f.querySelector('button[type="submit"]');
-    const date = f.date.value; const title = f.title.value.trim();
-    if (!date || !title) { toast('Add both a date and a title for the session.', { error: true }); return; }
+    const date = f.date.value; const title = f.title.value.trim(); const deadline = fromLocalInput(f.deadline.value);
+    if (!date || !title || !deadline) { toast('Add the date, title and submission deadline for the session.', { error: true }); return; }
+    const time = f.time.value || '13:00';
+    if (new Date(deadline) > new Date(`${date}T${time}:00+08:00`)) { toast('Set the submission deadline before the session starts.', { error: true }); return; }
     busy(btn, true);
-    const { error } = await sb.from('sessions').insert({ session_date: date, session_time: f.time.value || '13:00', title, status: date < todayPH() ? 'held' : 'upcoming' });
+    const { error } = await sb.from('sessions').insert({ session_date: date, session_time: time, title, submission_deadline: deadline, status: date < todayPH() ? 'held' : 'upcoming' });
     busy(btn, false);
     if (error) { toast(errText(error), { error: true }); return; }
-    await reload(); toast(`Added ${title}.`);
+    await reload(); toast(new Date(deadline) > new Date() ? `Added ${title}. Every member is being emailed that submissions are open.` : `Added ${title}.`);
+  },
+  async 'set-deadline'(f) {
+    const s = sess(f.dataset.id); const deadline = fromLocalInput(f.deadline.value);
+    if (!s || !deadline) return;
+    if (new Date(deadline) > new Date(`${s.session_date}T${(s.session_time || '13:00:00').slice(0, 8)}+08:00`)) { toast('Set the submission deadline before the session starts.', { error: true }); return; }
+    const btn = f.querySelector('button[type="submit"]');
+    busy(btn, true);
+    const { error } = await sb.from('sessions').update({ submission_deadline: deadline }).eq('id', s.id);
+    busy(btn, false);
+    if (error) { toast(errText(error), { error: true }); return; }
+    await reload(); toast(new Date(deadline) > new Date() ? `Deadline saved. Members are emailed the new deadline.` : 'Deadline saved. Submissions for this session are closed.');
   },
   async 'add-cat'(f) {
     const name = f.name.value.trim(); if (!name) return;
