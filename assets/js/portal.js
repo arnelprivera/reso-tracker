@@ -13,6 +13,8 @@ const MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'applica
 const ACCEPT = '.pdf,.doc,.docx,' + Object.values(MIME).join(',');
 
 const isAdmin = () => !!st.me && st.me.role === 'admin' && st.me.status === 'approved';
+const isSuper = () => isAdmin() && !!st.me.is_super;
+const roleLabel = (m) => (m.role === 'admin' && m.is_super ? 'Super admin, Communication Committee' : ROLE_NAMES[m.role]);
 const sess = (id) => D.sessions.find((s) => s.id === id);
 const reso = (id) => D.resolutions.find((r) => r.id === id);
 const catName = (id) => (D.categories.find((c) => c.id === id) || {}).name || 'Uncategorized';
@@ -197,9 +199,9 @@ function renderShell(page) {
   const myPhoto = photoUrl(st.me.photo_url);
   const meCard = $('#me-card');
   meCard.classList.toggle('active', page === 'profile');
-  meCard.setAttribute('aria-label', `My profile: ${st.me.full_name}, ${ROLE_NAMES[st.me.role]}`);
+  meCard.setAttribute('aria-label', `My profile: ${st.me.full_name}, ${roleLabel(st.me)}`);
   meCard.innerHTML = `<span class="me-photo" aria-hidden="true">${myPhoto ? `<img src="${esc(myPhoto)}" alt="">` : esc(initials(st.me.full_name))}</span>
-    <span class="me-text"><strong>${esc(st.me.full_name)}</strong><small>${ROLE_NAMES[st.me.role]}</small><span class="me-edit">${myPhoto ? 'Edit profile' : 'Add your photo'}</span></span>`;
+    <span class="me-text"><strong>${esc(st.me.full_name)}</strong><small>${st.me.is_super && isAdmin() ? 'Super admin' : ROLE_NAMES[st.me.role]}</small><span class="me-edit">${myPhoto ? 'Edit profile' : 'Add your photo'}</span></span>`;
   $('#admin-actions').innerHTML = isAdmin()
     ? '<button type="button" class="btn btn-sm" data-action="nightly" title="Closes past sessions, carries over unpresented resolutions and queues reminders. This also runs automatically every night at 12:05 a.m.">Run nightly job now</button>' : '';
   renderBell();
@@ -394,6 +396,12 @@ function aiPanel(r) {
 function actionsPanel(r) {
   const mine = r.author_id === st.uid;
   const parts = [];
+  if (isAdmin() || (mine && r.status === 'submitted')) {
+    parts.push(`<div class="act"><label class="act-label" for="title-edit">Title</label>
+      <input id="title-edit" maxlength="200" value="${esc(r.title)}">
+      <p class="quiet">Write it the way students should read it, not the file name.</p>
+      <button type="button" class="btn btn-quiet btn-sm" data-action="save-title" data-id="${r.id}">Save title</button></div>`);
+  }
   if (r.status === 'submitted' && (mine || isAdmin()) && r.file_path) {
     parts.push(`<div class="act"><p>Revised the resolution? Drop the new file to replace it.</p>${dropzone('dz-side', { uploadFor: r.id, label: 'Replace file' })}</div>`);
   }
@@ -529,9 +537,27 @@ function viewAgenda(id) {
 function viewMembers() {
   const pending = D.members.filter((m) => m.status === 'pending');
   const others = D.members.filter((m) => m.status !== 'pending');
-  const roleSel = (m) => `<select data-member-role="${m.id}" aria-label="Role for ${esc(m.full_name)}"${m.id === st.uid ? ' disabled title="You can\'t change your own role"' : ''}>${Object.keys(ROLE_NAMES).map((r) => `<option value="${r}"${m.role === r ? ' selected' : ''}>${ROLE_NAMES[r]}</option>`).join('')}</select>`;
+  // Only a super admin can add, remove or change Communication Committee accounts
+  const locked = (m) => m.id === st.uid || (!isSuper() && m.role === 'admin');
+  const roleSel = (m) => {
+    const opts = Object.keys(ROLE_NAMES).filter((r) => isSuper() || r !== 'admin' || m.role === 'admin');
+    const why = m.id === st.uid ? 'You can\'t change your own role' : 'Only a super admin can change Committee accounts';
+    return `<select data-member-role="${m.id}" aria-label="Role for ${esc(m.full_name)}"${locked(m) ? ` disabled title="${why}"` : ''}>${opts.map((r) => `<option value="${r}"${m.role === r ? ' selected' : ''}>${ROLE_NAMES[r]}</option>`).join('')}</select>
+      ${m.is_super ? chip('st-published', 'Super admin') : ''}`;
+  };
+  const actionsFor = (m) => {
+    if (locked(m)) return '';
+    const b = [];
+    if (m.status === 'approved') b.push(`<button type="button" class="btn btn-quiet btn-sm" data-action="member-reject" data-id="${m.id}">Remove access</button>`);
+    else b.push(`<button type="button" class="btn btn-quiet btn-sm" data-action="member-approve" data-id="${m.id}">Approve</button>`);
+    if (isSuper() && m.role === 'admin' && m.status === 'approved') {
+      b.push(`<button type="button" class="btn btn-quiet btn-sm" data-action="member-super" data-id="${m.id}">${m.is_super ? 'Remove super admin' : 'Make super admin'}</button>`);
+    }
+    return `<div class="btn-row">${b.join('')}</div>`;
+  };
   return `<div class="page-head"><h1>Members</h1></div>
-    <p class="lede">Senators and the Governor create their own accounts. Approve the real ones so they can submit resolutions and appear on the public website. Make someone Communication Committee to give them these admin tools.</p>
+    <p class="lede">Senators and the Governor create their own accounts. Approve the real ones so they can submit resolutions and appear on the public website.
+    ${isSuper() ? 'As super admin, you also decide who is on the Communication Committee and who else is a super admin.' : 'Only a super admin can add or remove Communication Committee members.'}</p>
     <section class="block"><div class="block-head"><h2>Waiting for approval</h2></div>
     ${pending.length ? `<table class="table"><thead><tr><th scope="col">Name</th><th scope="col">Signed up as</th><th scope="col">Signed up</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${pending.map((m) => `<tr><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${ROLE_NAMES[m.role]}</td><td>${fmt(m.created_at)}</td>
@@ -543,7 +569,7 @@ function viewMembers() {
     <table class="table"><thead><tr><th scope="col">Photo</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${others.map((m) => `<tr><td>${photoPicker(m.id === st.uid ? 'self' : 'member', m.id, m.photo_url, m.full_name)}</td><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${roleSel(m)}</td>
         <td>${m.status === 'approved' ? chip('ok', 'Approved') : chip('coral', 'Rejected')}</td>
-        <td>${m.id === st.uid ? '' : m.status === 'approved' ? `<button type="button" class="btn btn-quiet btn-sm" data-action="member-reject" data-id="${m.id}">Remove access</button>` : `<button type="button" class="btn btn-quiet btn-sm" data-action="member-approve" data-id="${m.id}">Approve</button>`}</td></tr>`).join('')}
+        <td>${actionsFor(m)}</td></tr>`).join('')}
     </tbody></table></section>`;
 }
 
@@ -919,6 +945,25 @@ const actions = {
   print: () => window.print(),
   'member-approve': (id) => { const m = D.members.find((x) => x.id === id); return setMember(id, m.role, 'approved', `Approved ${m.full_name}.`); },
   'member-reject': (id) => { const m = D.members.find((x) => x.id === id); if (m.status === 'approved' && !confirm(`Remove ${m.full_name}'s access? They can't submit resolutions or appear on the public website until approved again.`)) return null; return setMember(id, m.role, 'rejected', `${m.full_name} no longer has access.`); },
+  async 'member-super'(id, btn) {
+    const m = D.members.find((x) => x.id === id);
+    const make = !m.is_super;
+    if (make && !confirm(`Make ${m.full_name} a super admin? They will be able to add and remove Communication Committee members, including you.`)) return;
+    busy(btn, true);
+    const { error } = await sb.rpc('super_set_super', { target: id, make_super: make });
+    if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
+    await reload(); toast(make ? `${m.full_name} is now a super admin.` : `${m.full_name} is no longer a super admin.`);
+  },
+  async 'save-title'(id, btn) {
+    const box = $('#title-edit');
+    const title = box.value.trim();
+    if (title.length < 3 || title.length > 200) { toast('Use a title between 3 and 200 characters.', { error: true }); box.focus(); return; }
+    busy(btn, true);
+    const { error } = await sb.from('resolutions').update({ title }).eq('id', id);
+    if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
+    await sb.from('resolution_events').insert({ resolution_id: id, actor_id: st.uid, text: `Renamed to "${title}"` });
+    await reload(); toast('Title saved.');
+  },
   async 'ai-summary'(id, btn) {
     busy(btn, true);
     await askAI(id, false);
