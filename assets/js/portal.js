@@ -10,6 +10,13 @@ const D = { sessions: [], categories: [], resolutions: [], members: [], notes: [
 const ROLE_NAMES = { admin: 'Communication Committee', senator: 'Senator', governor: 'Governor' };
 // Colleges a Governor can represent
 const COLLEGES = ['CITE', 'CAS', 'CBM', 'CTE', 'CET', 'COA'];
+// Senate departments; a senator's position title is "<department> Senator"
+const SENATE_DEPTS = ['DOCES', 'DOCM', 'DOGAD', 'DOSS'];
+const deptSelect = (id, value, attrs) => {
+  const opts = SENATE_DEPTS.map((d) => `${d} Senator`);
+  if (value && !opts.includes(value)) opts.push(value); // keep an older free-text title selectable
+  return `<select id="${id}" ${attrs || ''}><option value="">Choose a department</option>${opts.map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+};
 const collegeSelect = (id, value, attrs) => `<select id="${id}" ${attrs || ''}><option value="">Choose a college</option>${COLLEGES.map((c) => `<option${c === value ? ' selected' : ''}>${c}</option>`).join('')}</select>`;
 const STATUS = { submitted: 'Submitted', rejected: 'Rejected', presented: 'Presented', published: 'Published', archived: 'Archived' };
 const REVIEW = { pending: 'Awaiting review', approved: 'Approved', rejected: 'Rejected' };
@@ -178,8 +185,7 @@ function viewSignup() {
         <label><input type="radio" name="role" value="governor"><span><strong>Governor</strong><small>Student Governor</small></span></label>
       </div>
       <div id="s-college-wrap" class="college-wrap" hidden><label for="s-college">College</label>${collegeSelect('s-college', '', 'name="college"')}</div>
-      <label for="s-pos">Position title <span class="opt">optional, shown on the public website</span></label>
-      <input id="s-pos" name="position_title" placeholder="e.g. Senator, Committee on Finance">
+      <div id="s-dept-wrap" class="college-wrap"><label for="s-dept">Department <span class="opt">shown on the public website, e.g. "DOCES Senator"</span></label>${deptSelect('s-dept', '', 'name="position_title"')}</div>
       <label for="s-email">Email</label><input id="s-email" name="email" type="email" autocomplete="email" required>
       <label for="s-pass">Password <span class="opt">at least 8 characters</span></label><input id="s-pass" name="password" type="password" autocomplete="new-password" minlength="8" required>
       <p class="form-error" role="alert"></p>
@@ -998,11 +1004,12 @@ async function handlePhoto(input) {
 function viewProfile() {
   const m = st.me;
   return `<div class="page-head"><h1>My profile</h1></div>
-    <p class="lede">Your photo, name and position title appear on the public website's member list. Use a portrait photo, taller than it is wide.</p>
+    <p class="lede">Your photo, name and ${m.role === 'governor' ? 'college' : m.role === 'senator' ? 'department' : 'position title'} appear on the public website's member list. Use a portrait photo, taller than it is wide.</p>
     <section class="block">${photoPicker('self', m.id, m.photo_url, m.full_name)}</section>
     <form class="form" data-form="profile">
       <label for="p-name">Full name</label><input id="p-name" name="full_name" value="${esc(m.full_name)}" required>
-      <label for="p-pos">Position title <span class="opt">optional</span></label><input id="p-pos" name="position_title" value="${esc(m.position_title || '')}" placeholder="e.g. Senator, Committee on Finance">
+      ${m.role === 'senator' ? `<label for="p-pos">Department <span class="opt">shown on the public website</span></label>${deptSelect('p-pos', m.position_title, 'name="position_title"')}`
+        : m.role === 'admin' ? `<label for="p-pos">Position title <span class="opt">optional</span></label><input id="p-pos" name="position_title" value="${esc(m.position_title || '')}" placeholder="e.g. Head, Communication Committee">` : ''}
       <label>Email</label><input value="${esc(m.email)}" disabled>
       <label>Role</label><input value="${ROLE_NAMES[m.role]}" disabled>
       ${m.role === 'governor' ? `<label for="p-college">College <span class="opt">shown on the public website as e.g. "CITE Governor"</span></label>${collegeSelect('p-college', m.college, 'name="college"')}` : ''}
@@ -1427,13 +1434,16 @@ const forms = {
     if (!name) { err.textContent = 'Add your full name.'; f.full_name.focus(); return; }
     if (!f.email.checkValidity() || !email) { err.textContent = 'Add a valid email address.'; f.email.focus(); return; }
     if (pass.length < 8) { err.textContent = 'Use a password with at least 8 characters.'; f.password.focus(); return; }
-    const college = f.role.value === 'governor' ? f.college.value : '';
-    if (f.role.value === 'governor' && !college) { err.textContent = 'Choose the college you represent.'; f.college.focus(); return; }
+    const gov = f.role.value === 'governor';
+    const college = gov ? f.college.value : '';
+    const position = gov ? '' : f.position_title.value;
+    if (gov && !college) { err.textContent = 'Choose the college you represent.'; f.college.focus(); return; }
+    if (!gov && !position) { err.textContent = 'Choose your department.'; f.position_title.focus(); return; }
     const btn = f.querySelector('button[type="submit"]');
     busy(btn, true); err.textContent = '';
     const { data, error } = await sb.auth.signUp({
       email, password: pass,
-      options: { data: { full_name: name, role: f.role.value, college, position_title: f.position_title.value.trim() }, emailRedirectTo: location.origin + '/portal/' },
+      options: { data: { full_name: name, role: f.role.value, college, position_title: position }, emailRedirectTo: location.origin + '/portal/' },
     });
     busy(btn, false);
     if (error) { err.textContent = errText(error); return; }
@@ -1551,7 +1561,8 @@ const forms = {
   async profile(f) {
     const btn = f.querySelector('button[type="submit"]');
     busy(btn, true);
-    const row = { full_name: f.full_name.value.trim(), position_title: f.position_title.value.trim() || null };
+    const row = { full_name: f.full_name.value.trim() };
+    if (f.position_title) row.position_title = f.position_title.value.trim() || null;
     if (f.college) row.college = f.college.value || null;
     const { error } = await sb.from('profiles').update(row).eq('id', st.uid);
     busy(btn, false);
@@ -1613,6 +1624,7 @@ document.addEventListener('change', (e) => {
     });
   } else if (t.matches('input[name="role"]') && $('#s-college-wrap')) {
     $('#s-college-wrap').hidden = t.value !== 'governor';
+    $('#s-dept-wrap').hidden = t.value === 'governor';
   } else if (t.id === 'f-cat') { const ti = $('#f-title'); if (ti) liveTitle(ti); }
   else if (t.matches('[data-period-session]')) location.hash = '#/submission-form/' + t.value;
   else if (t.matches('[data-stats-session]')) location.hash = t.value ? `#/stats/${t.value}` : '#/stats';
