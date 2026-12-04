@@ -84,7 +84,7 @@ async function home() {
   const g = gp.find((x) => x.role === 'all');
   const banner = g && photoUrl(g.photo_url);
   ml.innerHTML = people.length
-    ? `${banner ? `<figure class="group-banner"><img src="${esc(banner)}" alt="Legislative members of the Student Legislative" loading="lazy"><span class="group-banner-title" aria-hidden="true">Legislative members</span></figure>` : ''}
+    ? `${banner ? `<figure class="group-banner"><img src="${esc(banner)}" alt="Legislative members" loading="lazy"><span class="group-banner-title" aria-hidden="true">Legislative members</span></figure>` : ''}
       <div class="portraits">${people.map((p, i) => portrait(p, ROLE_TITLE[p.role] || 'Member', i % 3)).join('')}</div>`
     : '<div class="empty"><p>The member list appears here once the council\'s accounts are approved.</p></div>';
   reveal(document);
@@ -150,7 +150,7 @@ async function detail() {
   const { data: r, error } = await sb.from('resolutions').select(RESO_FIELDS).eq('id', id).maybeSingle();
   if (error) { box.innerHTML = failBox('This resolution couldn\'t load. ' + errText(error)); return; }
   if (!r) { box.innerHTML = '<div class="empty"><p>This resolution isn\'t published, or the link is wrong.</p><a class="btn" href="/resolutions.html">See published resolutions</a></div>'; return; }
-  document.title = `${r.number} ${niceTitle(r.title)} | Student Legislative`;
+  document.title = `${r.number} ${niceTitle(r.title)} | Legislative`;
   const url = r.file_path ? await signedUrl(r.file_path) : null;
   const dl = r.file_path ? await signedUrl(r.file_path, r.file_name || true) : null;
   let file = '';
