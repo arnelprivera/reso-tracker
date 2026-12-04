@@ -1,4 +1,4 @@
-import { sb, $, esc, fmt, fmtLong, fmtTime, todayPH, daysUntil, initials, plural, toggleTheme, themeButton, signedUrl, errText, photoUrl, canPreviewWord, renderWord } from './common.js';
+import { sb, $, esc, fmt, fmtLong, fmtTime, todayPH, daysUntil, initials, plural, toggleTheme, themeButton, signedUrl, errText, photoUrl, canPreviewWord, renderWord, PERSON } from './common.js';
 
 const page = document.body.dataset.page;
 const themeBtn = $('#theme-btn');
@@ -80,8 +80,8 @@ async function members() {
   const portrait = (p, title, i) => {
     const src = photoUrl(p.photo_url);
     return `<figure class="portrait${src ? '' : ' no-photo'}" style="--i:${i}">
-      ${src ? `<img src="${esc(src)}" alt="${esc(p.full_name)}" loading="lazy">` : `<span class="portrait-initials" aria-hidden="true">${esc(initials(p.full_name))}</span>`}
-      <img class="portrait-mark" src="/assets/img/logo-shield.png" alt="" aria-hidden="true">
+      ${src ? `<img src="${esc(src)}" alt="${esc(p.full_name)}" loading="lazy">` : `<span class="portrait-ph" aria-hidden="true">${PERSON}</span>`}
+      ${src ? '<img class="portrait-mark" src="/assets/img/logo-shield.png" alt="" aria-hidden="true">' : ''}
       <span class="portrait-title" aria-hidden="true">${esc(p.position_title || title)}</span>
       <figcaption><strong>${esc(p.full_name)}</strong><span class="sr-only">, ${esc(p.position_title || title)}</span></figcaption>
     </figure>`;

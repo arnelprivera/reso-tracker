@@ -68,6 +68,9 @@ export const fmtTime = (t) => {
 
 export const initials = (name) => (name || '?').replace(/^(Sen\.|Gov\.|Hon\.)\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
+// Stand-in for a member who hasn't uploaded a photo: the Legislative shield
+export const PERSON = '<img class="person-ph" src="/assets/img/logo-shield.png" alt="" aria-hidden="true">';
+
 export const ICON = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>',

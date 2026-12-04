@@ -1,6 +1,6 @@
 import {
   sb, BUCKET, $, $$, esc, pad, plural, reduced, wait, todayPH, fmt, fmtLong, fmtTime, daysUntil, initials,
-  ICON, toggleTheme, themeButton, toast, errText, busy, signedUrl, photoUrl, uploadPhoto, canPreviewWord, renderWord,
+  ICON, toggleTheme, themeButton, toast, errText, busy, signedUrl, photoUrl, uploadPhoto, canPreviewWord, renderWord, PERSON,
 } from './common.js';
 import * as ai from './ai.js';
 
@@ -942,7 +942,7 @@ function photoPicker(kind, id, url, name, wide) {
   const src = photoUrl(url);
   const label = kind === 'group' ? `${name} group photo` : `Photo of ${name}`;
   return `<div class="photo-pick">
-    <span class="photo-thumb${wide ? ' wide' : ''}">${src ? `<img src="${esc(src)}" alt="${esc(label)}">` : `<span aria-hidden="true">${kind === 'group' ? 'No photo' : esc(initials(name))}</span>`}</span>
+    <span class="photo-thumb${wide ? ' wide' : ''}">${src ? `<img src="${esc(src)}" alt="${esc(label)}">` : (kind === 'group' ? '<span aria-hidden="true">No photo</span>' : PERSON)}</span>
     <span class="photo-actions">
       <label class="btn btn-quiet btn-sm">${src ? 'Change photo' : 'Upload photo'}<input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" data-photo="${kind}" data-id="${id}" aria-label="${src ? 'Change' : 'Upload'} ${esc(label)}"></label>
       ${src ? `<button type="button" class="link-btn" data-action="photo-remove" data-kind="${kind}" data-id="${id}">Remove</button>` : ''}
