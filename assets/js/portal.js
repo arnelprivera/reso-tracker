@@ -53,6 +53,15 @@ const fmtWhen = (d) => d.toLocaleString('en-US', { weekday: 'short', month: 'sho
 const toLocalInput = (d) => new Date(d.getTime() + 8 * 3600000).toISOString().slice(0, 16);
 const fromLocalInput = (v) => (v ? new Date(v + ':00+08:00').toISOString() : null);
 const isFlagged = (r) => r.status === 'submitted' && r.carry_count >= 2;
+// "72, 24, 3" → "Reminders go out 3 days, 1 day and 3 hours before the deadline."
+function remindSay(v) {
+  const hrs = [...new Set(String(v).split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => b - a);
+  if (!hrs.length) return 'No reminder emails. Members are still emailed when submissions open and close.';
+  const say = (h) => (h % 24 === 0 ? plural(h / 24, 'day') : plural(h, 'hour'));
+  const parts = hrs.map(say);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  return `Reminders go out ${list} before the deadline.`;
+}
 const sortedSessions = () => [...D.sessions].sort((a, b) => a.session_date.localeCompare(b.session_date));
 
 // ---------- Data ----------
@@ -681,7 +690,8 @@ function viewSubmissionForm(id) {
       <label for="sp-desc">Description <span class="opt">optional, included in the opening email</span></label>
       <textarea id="sp-desc" name="description" rows="3" maxlength="1000" placeholder="e.g. Priority topics, format reminders">${v(s.description)}</textarea>
       <label for="sp-remind">Reminder emails <span class="opt">hours before the deadline, separated by commas</span></label>
-      <input id="sp-remind" name="reminders" value="${(s.reminder_hours || [72, 24, 3]).join(', ')}" placeholder="72, 24, 3">
+      <input id="sp-remind" name="reminders" value="${(s.reminder_hours || [72, 24, 3]).join(', ')}" placeholder="72, 24, 3" aria-describedby="sp-remind-say">
+      <p class="remind-say" id="sp-remind-say" aria-live="polite">${remindSay((s.reminder_hours || [72, 24, 3]).join(','))}</p>
       <p class="quiet">All times are Philippine time. The deadline must be before the session starts. Every member is emailed when submissions open and when they close. Reminders go only to senators and the Governor who haven't submitted yet. Changing the deadline later emails everyone the new one.</p>
       <p id="form-error" class="form-error" role="alert"></p>
       <div class="btn-row"><button class="btn" type="submit">${has ? 'Save submission period' : 'Add submission period'}</button><a class="btn btn-quiet" href="#/sessions">Cancel</a></div>
@@ -720,10 +730,50 @@ function viewSubmissions(id) {
 // The agenda is typed in by the Communication Committee, item by item
 const agendaOf = (sid) => (D.agenda || []).filter((a) => a.session_id === sid);
 
+// Lines typed in a box, without any "a." or "1.1." the person typed in front
+const linesOf = (t, strip) => String(t || '').split('\n').map((x) => x.trim().replace(strip, '').trim()).filter(Boolean);
+const ORDER_PREFIX = /^[a-z0-9]{1,2}[.)]\s+/i;
+const SUB_PREFIX = /^\d+(\.\d+)*[.)]?\s+/;
+const DEFAULT_GREETING = 'Good day, Legislative body!';
+function announceWhen(s) {
+  if (s.agenda_when) return s.agenda_when;
+  const d = new Date(s.session_date + 'T00:00:00+08:00').toLocaleDateString('en-US', { month: 'long', day: '2-digit', year: 'numeric', timeZone: 'Asia/Manila' });
+  const n = daysUntil(s.session_date);
+  return `${d}${n === 0 ? ' (TODAY)' : n === 1 ? ' (TOMORROW)' : ''} at ${fmtTime(s.session_time)}`;
+}
+// Bold letters that survive pasting into Messenger or Facebook (Unicode math bold)
+const uniBold = (str, A, a, zero) => [...str].map((c) => {
+  const k = c.codePointAt(0);
+  if (k >= 65 && k <= 90) return String.fromCodePoint(A + k - 65);
+  if (k >= 97 && k <= 122) return String.fromCodePoint(a + k - 97);
+  if (k >= 48 && k <= 57) return String.fromCodePoint(zero + k - 48);
+  return c;
+}).join('');
+const serifBold = (t) => uniBold(t, 0x1D400, 0x1D41A, 0x1D7CE);
+const sansBold = (t) => uniBold(t, 0x1D5D4, 0x1D5EE, 0x1D7EC);
+function announcementText(s) {
+  const order = linesOf(s.agenda_order, ORDER_PREFIX);
+  const items = agendaOf(s.id);
+  const note = linesOf(s.agenda_note, /^[•\-*]\s*/);
+  const out = [serifBold('ANNOUNCEMENT'), '', s.agenda_greeting || DEFAULT_GREETING, '',
+    `${serifBold('WHAT')}: ${s.agenda_what || s.title}`, `${serifBold('WHERE')}: ${s.agenda_where || '(To be finalized)'}`, `${serifBold('WHEN')}: ${announceWhen(s)}`, ''];
+  if (order.length) out.push(serifBold('Order of Business') + ':', ...order.map((o, i) => `${String.fromCharCode(97 + (i % 26))}. ${o}`), '');
+  if (items.length) {
+    out.push(serifBold('Agenda') + ':');
+    items.forEach((a, i) => {
+      out.push(sansBold(`${i + 1}. ${a.title}`));
+      linesOf(a.details, SUB_PREFIX).forEach((d, j) => out.push(`\t${i + 1}.${j + 1}. ${d}`));
+    });
+    out.push('');
+  }
+  if (note.length) out.push(note.length === 1 ? `${sansBold('Note')}: ${note[0]}` : `${sansBold('Note')}:\n${note.map((x) => `•\t${x}`).join('\n')}`);
+  return out.join('\n').trim();
+}
+
 function agendaForm(s, a) {
   return `<form class="form agenda-form" data-form="agenda-item" data-session="${s.id}" data-id="${a ? a.id : ''}" novalidate>
-    <label>Item<input name="title" required maxlength="300" value="${a ? esc(a.title) : ''}" placeholder="e.g. Call to order, Roll call, Reading of the minutes"></label>
-    <label>Details <span class="opt">(optional)</span><textarea name="details" rows="2" maxlength="2000" placeholder="Who leads it, what is discussed, or any note for members">${a && a.details ? esc(a.details) : ''}</textarea></label>
+    <label>Item<input name="title" required maxlength="300" value="${a ? esc(a.title) : ''}" placeholder="e.g. Privilege Speech, Committee and College reports"></label>
+    <label>Sub-items <span class="opt">optional, one per line, numbered 1.1, 1.2 for you</span><textarea name="details" rows="3" maxlength="2000" placeholder="e.g. CLIFFORD M. MACHECA - DOGAD Senator">${a && a.details ? esc(a.details) : ''}</textarea></label>
     <p class="form-error" role="alert"></p>
     <div class="btn-row"><button class="btn" type="submit">${a ? 'Save item' : 'Add to agenda'}</button>${a ? '<button type="button" class="btn btn-quiet" data-action="agenda-cancel">Cancel</button>' : ''}</div>
   </form>`;
@@ -738,21 +788,49 @@ function viewAgenda(id) {
     ? `<li class="agenda-item is-editing">${agendaForm(s, a)}</li>`
     : `<li class="agenda-item" data-key="${a.id}" data-session="${s.id}"${admin ? ' draggable="true"' : ''}>
     ${admin ? `<span class="grip" aria-hidden="true" title="Drag to reorder">${ICON.grip}</span>` : ''}
-    <span class="agenda-main"><strong>${esc(a.title)}</strong>${a.details ? `<small class="agenda-details">${esc(a.details)}</small>` : ''}</span>
+    <span class="agenda-main"><strong>${esc(a.title)}</strong>${linesOf(a.details, SUB_PREFIX).map((d, j) => `<small class="agenda-sub">${i + 1}.${j + 1}. ${esc(d)}</small>`).join('')}</span>
     ${admin ? `<span class="agenda-move">
       <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-move" data-id="${s.id}" data-idx="${i}" data-dir="-1"${i === 0 ? ' disabled' : ''} aria-label="Move ${esc(a.title)} up">Up</button>
       <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-move" data-id="${s.id}" data-idx="${i}" data-dir="1"${i === items.length - 1 ? ' disabled' : ''} aria-label="Move ${esc(a.title)} down">Down</button>
       <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-edit" data-id="${a.id}">Edit</button>
       <button type="button" class="btn btn-quiet btn-sm danger-text" data-action="agenda-remove" data-id="${a.id}">Remove</button></span>` : ''}</li>`);
-  const list = items.length
-    ? `${admin && items.length > 1 ? '<p class="quiet">Drag items to reorder them, or use Up and Down.</p>' : ''}<ol class="agenda">${items.map(item).join('')}</ol>`
-    : emptyState(admin ? 'Nothing is on the agenda yet. Add the first item below.' : 'The Communication Committee hasn\'t posted the agenda for this session yet.');
   const presented = s.status === 'held' ? D.resolutions.filter((r) => r.session_id === s.id) : [];
+  const order = linesOf(s.agenda_order, ORDER_PREFIX);
+  const note = linesOf(s.agenda_note, /^[•\-*]\s*/);
+  const posted = items.length || order.length || s.agenda_what || s.agenda_where || note.length;
+  // The announcement, as members read it
+  const card = `<article class="announce glass">
+    <h2 class="announce-title">Announcement</h2>
+    <p class="announce-greet">${esc(s.agenda_greeting || DEFAULT_GREETING)}</p>
+    <dl class="announce-facts">
+      <dt>What</dt><dd>${esc(s.agenda_what || s.title)}</dd>
+      <dt>Where</dt><dd>${s.agenda_where ? esc(s.agenda_where) : '<span class="quiet">To be finalized</span>'}</dd>
+      <dt>When</dt><dd>${esc(announceWhen(s))}</dd>
+    </dl>
+    ${order.length ? `<h3>Order of Business</h3><ol class="announce-order" type="a">${order.map((o) => `<li>${esc(o)}</li>`).join('')}</ol>` : ''}
+    ${items.length ? `<h3>Agenda</h3><ol class="announce-agenda">${items.map((a, i) => `<li><strong>${esc(a.title)}</strong>${linesOf(a.details, SUB_PREFIX).length ? `<ul>${linesOf(a.details, SUB_PREFIX).map((d, j) => `<li><span class="sub-num">${i + 1}.${j + 1}.</span> ${esc(d)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>` : ''}
+    ${note.length ? `<p class="announce-note"><strong>Note:</strong> ${note.length === 1 ? esc(note[0]) : ''}</p>${note.length > 1 ? `<ul class="announce-notes">${note.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : ''}
+  </article>`;
+  const v = (x) => esc(x || '');
+  const details = `<form class="form" data-form="agenda-announce" data-id="${s.id}" novalidate>
+    <div class="form-grid">
+      <label>Greeting<input name="greeting" maxlength="200" value="${v(s.agenda_greeting)}" placeholder="${DEFAULT_GREETING}"></label>
+      <label>What<input name="what" maxlength="500" value="${v(s.agenda_what)}" placeholder="${esc(s.title)}"></label>
+      <label>Where<input name="where" maxlength="300" value="${v(s.agenda_where)}" placeholder="e.g. Old Board Room. Leave empty for To be finalized"></label>
+      <label>When <span class="opt">leave empty to use the session date and time</span><input name="when" maxlength="200" value="${v(s.agenda_when)}" placeholder="${esc(announceWhen({ ...s, agenda_when: null }))}"></label>
+    </div>
+    <label>Order of Business <span class="opt">optional, one per line, lettered a, b, c for you</span><textarea name="order" rows="5" maxlength="2000" placeholder="Call to Order&#10;Prayer&#10;National Anthem&#10;University Hymn&#10;Roll Call&#10;Reading and Approval of Previous Minutes&#10;Business of the Day">${v(s.agenda_order)}</textarea></label>
+    <label>Note <span class="opt">optional, one per line</span><textarea name="note" rows="2" maxlength="2000" placeholder="e.g. Wear business attire.">${v(s.agenda_note)}</textarea></label>
+    <p class="form-error" role="alert"></p>
+    <div class="btn-row"><button class="btn" type="submit">Save announcement</button></div>
+  </form>`;
+  const editor = `${items.length ? `${items.length > 1 ? '<p class="quiet">Drag items to reorder them, or use Up and Down.</p>' : ''}<ol class="agenda">${items.map(item).join('')}</ol>` : '<p class="quiet">No agenda items yet.</p>'}
+    <h3 class="sub">Add an item</h3>${agendaForm(s, null)}`;
   return `<a class="back" href="#/sessions">Sessions</a>
-    <div class="page-head"><h1>Agenda for ${esc(s.title)}</h1></div>
-    <p class="lede">${s.status === 'held' ? 'Held on' : ''} ${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}.</p>
-    ${list}
-    ${admin ? `<section class="block"><div class="block-head"><h2>Add an item</h2><p>Items go to the end of the agenda. Move them after adding.</p></div>${agendaForm(s, null)}</section>` : ''}
+    <div class="page-head"><h1>Agenda for ${esc(s.title)}</h1>${posted ? '<button type="button" class="btn btn-quiet" data-action="agenda-copy" data-id="' + s.id + '">Copy announcement</button>' : ''}</div>
+    ${posted || admin ? card : emptyState('The Communication Committee hasn\'t posted the agenda for this session yet.')}
+    ${admin ? `<section class="block"><div class="block-head"><h2>Announcement details</h2><p>Everything except the agenda items. Empty boxes use what's shown in grey.</p></div>${details}</section>
+      <section class="block"><div class="block-head"><h2>Agenda items</h2><p>Numbered 1, 2, 3 in this order. Sub-items are numbered 1.1, 1.2.</p></div>${editor}</section>` : ''}
     ${presented.length ? `<section class="block"><div class="block-head"><h2>Resolutions at this session</h2></div><div class="rows">${presented.map(resoRow).join('')}</div></section>` : ''}`;
 }
 
@@ -1224,6 +1302,15 @@ const actions = {
     [ids[i], ids[j]] = [ids[j], ids[i]];
     return saveAgenda(id, ids);
   },
+  async 'agenda-copy'(id) {
+    const text = announcementText(sess(id));
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    toast('Announcement copied. Paste it in the group chat or post.');
+  },
   'agenda-edit'(id) { st.agendaEdit = id; render(); const f = $('.agenda-item.is-editing input'); if (f) f.focus(); },
   'agenda-cancel'() { st.agendaEdit = null; render(); },
   async 'agenda-remove'(id) {
@@ -1358,6 +1445,19 @@ const forms = {
       errBox.textContent = 'Couldn\'t submit. ' + errText(e);
     }
   },
+  async 'agenda-announce'(f) {
+    const errBox = f.querySelector('.form-error');
+    const val = (n) => f.elements[n].value.trim() || null;
+    const btn = f.querySelector('button[type="submit"]');
+    busy(btn, true); errBox.textContent = '';
+    const { error } = await sb.from('sessions').update({
+      agenda_greeting: val('greeting'), agenda_what: val('what'), agenda_where: val('where'),
+      agenda_when: val('when'), agenda_order: val('order'), agenda_note: val('note'),
+    }).eq('id', f.dataset.id);
+    if (error) { busy(btn, false); errBox.textContent = errText(error); return; }
+    await refresh(); await render();
+    toast('Announcement saved.');
+  },
   async 'agenda-item'(f) {
     const errBox = f.querySelector('.form-error');
     const title = f.title.value.trim(); const details = f.details.value.trim() || null;
@@ -1469,6 +1569,7 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'cmdk-q') { cmdkActive = 0; renderCmdk(); return; }
   if (t.matches('[data-live="title"]')) liveTitle(t);
+  if (t.id === 'sp-remind') $('#sp-remind-say').textContent = remindSay(t.value);
   if (t.matches('[data-filter]')) { listFilters[t.dataset.filter] = t.value; $('#reso-list').innerHTML = resoListHtml(); }
 });
 document.addEventListener('change', (e) => {
