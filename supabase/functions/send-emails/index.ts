@@ -1,5 +1,5 @@
 // Sends queued emails (reminders, carry-overs, flags) from the council Gmail account.
-// A Supabase cron job calls this every 10 minutes. Gmail is reached on port 465 (SSL),
+// It runs right after emails are queued, and a Supabase cron job calls it every 2 minutes as a fallback. Gmail is reached on port 465 (SSL),
 // because Supabase Edge Functions block ports 25 and 587.
 // Until the Gmail secrets are set it does nothing, and emails wait in the queue.
 // Every email is logged in email_queue: status sent / queued / failed, attempts and the last error.
@@ -26,14 +26,14 @@ Deno.serve(async (req) => {
   const pass = Deno.env.get('GMAIL_APP_PASSWORD');
   if (!user || !pass) return json({ ok: false, reason: 'Gmail secrets are not set; emails stay queued' });
 
-  const { data: queue, error } = await admin.from('email_queue')
-    .select('id, to_email, subject, body, attempts').eq('status', 'queued').order('created_at').limit(BATCH);
+  // Claim a batch atomically so overlapping runs never send the same email twice
+  const { data: queue, error } = await admin.rpc('claim_emails', { n: BATCH });
   if (error) return json({ ok: false, reason: error.message }, 500);
   if (!queue?.length) return json({ ok: true, sent: 0 });
 
   const mail = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass } });
   let sent = 0; let failed = 0;
-  for (const m of queue) {
+  for (const m of queue as { id: number; to_email: string; subject: string; body: string; attempts: number }[]) {
     try {
       await mail.sendMail({
         from: `Student Legislative <${user}>`,
