@@ -78,7 +78,7 @@ async function members() {
     // A Governor's college leads: "CITE Governor"
     const title = p.role === 'governor' && p.college ? `${p.college} Governor` : p.position_title || roleTitle;
     return `<figure class="portrait${src ? '' : ' no-photo'}" style="--i:${i}">
-      ${src ? `<img src="${esc(src)}" alt="${esc(p.full_name)}" loading="lazy">` : `<span class="portrait-ph" aria-hidden="true">${PERSON}</span>`}
+      ${src ? `<span class="portrait-photo"><img src="${esc(src)}" alt="${esc(p.full_name)}" loading="lazy"></span>` : `<span class="portrait-ph" aria-hidden="true">${PERSON}</span>`}
       ${src ? '<img class="portrait-mark" src="/assets/img/logo-shield.png" alt="" aria-hidden="true">' : ''}
       <span class="portrait-title" aria-hidden="true">${esc(title)}</span>
       <figcaption><strong>${esc(p.full_name)}</strong><span class="sr-only">, ${esc(title)}</span></figcaption>

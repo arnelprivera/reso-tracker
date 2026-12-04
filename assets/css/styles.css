@@ -607,10 +607,13 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
   background: linear-gradient(160deg, #0F5A96 0%, var(--deep) 70%); color: #fff; isolation: isolate;
   box-shadow: 0 14px 34px rgba(4, 30, 60, 0.22);
 }
-/* The photo sits inside the thin frame, below a band for the title, so the title never covers a face */
-.portrait img { position: absolute; top: 27%; left: 11px; width: calc(100% - 22px); height: calc(73% - 11px);
-  object-fit: cover; object-position: center 15%; z-index: -2; transition: filter 0.4s ease; }
-.portrait:hover img { filter: brightness(1.06); }
+/* The photo sits inside the thin frame, below the title band. It's zoomed from the bottom
+   so the person fills the window instead of floating small in empty space. */
+.portrait-photo { position: absolute; top: 13%; left: 11px; right: 11px; bottom: 11px; overflow: hidden; z-index: -2;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 7%); mask-image: linear-gradient(to bottom, transparent 0, #000 7%); }
+.portrait .portrait-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom;
+  transform: scale(var(--zoom, 1)); transform-origin: 50% 100%; transition: filter 0.4s ease; }
+.portrait:hover .portrait-photo img { filter: brightness(1.06); }
 /* Water tint: deep at the bottom for the name, light at the top for the title */
 .portrait::before { content: ""; position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(to bottom, rgba(6, 42, 77, 0.55) 0%, rgba(6, 42, 77, 0) 32%, rgba(6, 42, 77, 0) 58%, rgba(4, 24, 46, 0.82) 100%); }
