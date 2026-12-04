@@ -621,8 +621,9 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35); overflow-wrap: anywhere;
 }
 .portrait:nth-child(even) .portrait-title { text-align: right; }
-.portrait-mark { position: absolute; top: 16px; right: 16px; width: 30px; height: 30px; object-fit: contain; opacity: 0.9; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9)); }
-.portrait:nth-child(even) .portrait-mark { right: auto; left: 18px; }
+/* Small shield badge in the corner. "img.portrait-mark" so the full-card photo rule (.portrait img) can't stretch it over the photo */
+.portrait img.portrait-mark { position: absolute; inset: 16px 16px auto auto; width: 30px; height: 30px; z-index: 1; object-fit: contain; opacity: 0.9; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9)); transform: none; }
+.portrait:nth-child(even) img.portrait-mark { inset: 16px auto auto 18px; }
 .portrait:nth-child(even) .portrait-title { top: 44px; }
 .portrait:nth-child(odd) .portrait-title { padding-right: 36px; }
 .portrait figcaption { position: absolute; left: 22px; right: 22px; bottom: 22px; }
