@@ -75,7 +75,7 @@ async function home() {
     const src = photoUrl(p.photo_url);
     return `<figure class="portrait${src ? '' : ' no-photo'}" style="--i:${i}">
       ${src ? `<img src="${esc(src)}" alt="${esc(p.full_name)}" loading="lazy">` : `<span class="portrait-initials" aria-hidden="true">${esc(initials(p.full_name))}</span>`}
-      <span class="portrait-mark" aria-hidden="true">SL</span>
+      <img class="portrait-mark" src="/assets/img/logo-shield.png" alt="" aria-hidden="true">
       <span class="portrait-title" aria-hidden="true">${esc(p.position_title || title)}</span>
       <figcaption><strong>${esc(p.full_name)}</strong><span class="sr-only">, ${esc(p.position_title || title)}</span></figcaption>
     </figure>`;

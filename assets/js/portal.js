@@ -135,7 +135,7 @@ function showAuthScreen(html) {
   const box = $('#auth');
   box.hidden = false;
   box.innerHTML = `<div class="auth-card">
-    <a class="brand" href="/"><span class="brand-seal" aria-hidden="true">SL</span><span class="brand-text"><strong>Council portal</strong><small>Student Legislative</small></span></a>
+    <a class="brand" href="/"><img class="brand-logo" src="/assets/img/logo-shield.png" alt="" width="40" height="40"><span class="brand-text"><strong>Council portal</strong><small>Student Legislative</small></span></a>
     ${html}</div>`;
   const f = box.querySelector('input, button.btn');
   if (f) f.focus();

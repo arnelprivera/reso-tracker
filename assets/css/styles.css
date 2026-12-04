@@ -117,6 +117,9 @@ svg.i { width: 18px; height: 18px; flex-shrink: 0; }
 
 /* ---------- Brand ---------- */
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.brand-logo { width: 40px; height: 40px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18)); }
+[data-theme="dark"] .brand-logo { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 6px rgba(120, 180, 255, 0.35)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand-logo { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 6px rgba(120, 180, 255, 0.35)); } }
 .brand-seal { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--g1); display: grid; place-items: center; font: 600 1.2rem var(--serif); color: var(--g1); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.22), transparent 60%), linear-gradient(160deg, #0B4F8C, #062A4D); box-shadow: 0 0 18px rgba(60, 160, 230, 0.35); flex-shrink: 0; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-text strong { font: 600 1.15rem var(--serif); }
@@ -596,7 +599,7 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35); overflow-wrap: anywhere;
 }
 .portrait:nth-child(even) .portrait-title { text-align: right; }
-.portrait-mark { position: absolute; top: 18px; right: 18px; font: 600 0.72rem var(--serif); letter-spacing: 0.08em; opacity: 0.85; }
+.portrait-mark { position: absolute; top: 16px; right: 16px; width: 30px; height: 30px; object-fit: contain; opacity: 0.9; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9)); }
 .portrait:nth-child(even) .portrait-mark { right: auto; left: 18px; }
 .portrait:nth-child(even) .portrait-title { top: 44px; }
 .portrait:nth-child(odd) .portrait-title { padding-right: 36px; }
