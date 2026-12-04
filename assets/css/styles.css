@@ -546,10 +546,6 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .next-card { border-radius: 20px; padding: 24px 26px; }
 .next-card h2 { font-size: 1.05rem; color: var(--primary-text); font-family: var(--sans); margin-bottom: 6px; }
 .next-card .big { font: 600 2rem/1.15 var(--serif); margin-bottom: 4px; }
-.wave { display: block; width: 100%; height: 90px; margin: 40px 0 10px; color: var(--wave); opacity: 0.18; }
-.wave path { animation: wave-move 12s ease-in-out infinite alternate; }
-.wave path:nth-child(2) { animation-duration: 16s; opacity: 0.6; }
-@keyframes wave-move { from { transform: translateX(0); } to { transform: translateX(-60px); } }
 .section { margin-top: 56px; }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .section-head h2 { font-size: 1.9rem; }
@@ -621,14 +617,12 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 /* On load: the header drops in, then the hero rises out of a soft blur */
 @keyframes drop-in { from { transform: translateY(-100%); opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(22px); filter: blur(8px); } }
-@keyframes wave-in { from { opacity: 0; transform: translateY(30px) scaleY(0.4); } }
 .site-header { animation: drop-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .landing-hero > div > *, .landing-hero .next-card { animation: rise-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .landing-hero h1 { animation-delay: 0.15s; }
 .landing-hero .lead { animation-delay: 0.3s; }
 .landing-hero .hero-search { animation-delay: 0.42s; }
 .landing-hero .next-card { animation-delay: 0.55s; }
-.wave { animation: wave-in 1.2s 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: bottom; }
 
 /* On scroll (only when JS adds .reveal-on and motion is allowed) */
 html.reveal-on .section-head.rv, html.reveal-on .member-group-head.rv, html.reveal-on .filters.rv { opacity: 0; transform: translateY(24px); transition: opacity 0.7s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }

@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
   for (const m of queue) {
     try {
       await mail.sendMail({
-        from: `Student Legislature <${user}>`,
+        from: `Student Legislative <${user}>`,
         to: m.to_email,
         subject: m.subject,
         text: `${m.body}\n\nOpen the council portal: ${SITE}/portal/`,

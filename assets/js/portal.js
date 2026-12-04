@@ -29,9 +29,11 @@ const closesAt = (s) => {
   const d = s.submission_deadline ? new Date(s.submission_deadline) : sessionStart(s);
   return s.closed_at && new Date(s.closed_at) < d ? new Date(s.closed_at) : d;
 };
-const opensAt = (s) => new Date(s.submissions_open_at || s.created_at);
-const isOpen = (s) => s.status === 'upcoming' && opensAt(s) <= new Date() && closesAt(s) > new Date();
-const notYetOpen = (s) => s.status === 'upcoming' && opensAt(s) > new Date() && closesAt(s) > new Date();
+// A session has no submission period until the Committee sets one
+const hasPeriod = (s) => !!s.submissions_open_at;
+const opensAt = (s) => (s.submissions_open_at ? new Date(s.submissions_open_at) : null);
+const isOpen = (s) => s.status === 'upcoming' && hasPeriod(s) && opensAt(s) <= new Date() && closesAt(s) > new Date();
+const notYetOpen = (s) => s.status === 'upcoming' && hasPeriod(s) && opensAt(s) > new Date() && closesAt(s) > new Date();
 // Late: the final file wasn't in by the time submissions closed
 const isLate = (r) => {
   const s = sess(r.session_id);
@@ -130,7 +132,7 @@ function showAuthScreen(html) {
   const box = $('#auth');
   box.hidden = false;
   box.innerHTML = `<div class="auth-card">
-    <a class="brand" href="/"><span class="brand-seal" aria-hidden="true">SL</span><span class="brand-text"><strong>Council portal</strong><small>Student Legislature</small></span></a>
+    <a class="brand" href="/"><span class="brand-seal" aria-hidden="true">SL</span><span class="brand-text"><strong>Council portal</strong><small>Student Legislative</small></span></a>
     ${html}</div>`;
   const f = box.querySelector('input, button.btn');
   if (f) f.focus();
@@ -341,7 +343,7 @@ function viewDashboard() {
   } else {
     hero = `<section class="hero"><h1>No upcoming session</h1>
       <p class="hero-sub">${isAdmin() ? 'Create the next submission session so members can submit resolutions.' : 'The Communication Committee hasn\'t opened the next submission period yet. You\'ll get an email when it does.'}</p>
-      ${isAdmin() ? '<a class="btn" href="#/session-form">New submission session</a>' : ''}${docket()}</section>`;
+      ${isAdmin() ? '<a class="btn" href="#/session-form">Add session</a>' : ''}${docket()}</section>`;
   }
   let body;
   if (isAdmin()) {
@@ -497,11 +499,11 @@ function viewSubmit() {
   const head = '<div class="page-head"><h1>Submit a resolution</h1></div>';
   if (!ns) {
     const soon = upcoming().filter(notYetOpen).sort((a, b) => opensAt(a) - opensAt(b))[0];
-    const last = [...D.sessions].filter((s) => opensAt(s) <= new Date()).sort((a, b) => closesAt(a) - closesAt(b)).pop();
+    const last = [...D.sessions].filter((s) => hasPeriod(s) && opensAt(s) <= new Date()).sort((a, b) => closesAt(a) - closesAt(b)).pop();
     const msg = soon
       ? `<p><strong>Submissions for ${esc(soon.title)} open ${fmtWhen(opensAt(soon))}</strong> and close ${fmtWhen(closesAt(soon))}.</p><p class="quiet">You'll get an email and a notification when they open.</p>`
       : `<p><strong>The submission period has officially closed${last ? ` for ${esc(last.title)}, on ${fmtWhen(closesAt(last))}` : ''}.</strong></p><p class="quiet">The form is turned off until the Communication Committee opens the next submission period. You'll get an email when it does.</p>`;
-    return `${head}<section class="submit-closed glass">${msg}${isAdmin() ? '<a class="btn" href="#/session-form">New submission session</a>' : ''}</section>${mySubmissions()}`;
+    return `${head}<section class="submit-closed glass">${msg}${isAdmin() ? '<a class="btn" href="#/submission-form">Add submission period</a>' : ''}</section>${mySubmissions()}`;
   }
   const soon = closesAt(ns) - new Date() < 86400000;
   const mineHere = D.resolutions.filter((r) => r.session_id === ns.id && r.author_id === st.uid && r.status !== 'rejected').length;
@@ -565,12 +567,13 @@ function startDeadlineClock() {
 function viewSessions() {
   const list = sortedSessions().reverse();
   const ns = nextSession();
-  const windowText = (s) => isOpen(s) ? `Submissions open until ${fmtWhen(closesAt(s))}`
+  const windowText = (s) => !hasPeriod(s) ? 'No submission period set yet'
+    : isOpen(s) ? `Submissions open until ${fmtWhen(closesAt(s))}`
     : notYetOpen(s) ? `Submissions open ${fmtWhen(opensAt(s))}, close ${fmtWhen(closesAt(s))}`
     : `Submissions closed ${fmtWhen(closesAt(s))}${s.closed_at && new Date(s.closed_at) <= closesAt(s) ? ' by the Committee' : ''}`;
-  const windowChip = (s) => s.status === 'held' ? chip('muted', 'Held') : isOpen(s) ? chip('st-presented', 'Open for submissions') : notYetOpen(s) ? chip('amber', 'Opens soon') : chip('muted', 'Submissions closed');
-  return `<div class="page-head"><h1>Sessions & agenda</h1>${isAdmin() ? '<a class="btn" href="#/session-form">New submission session</a>' : ''}</div>
-    <p class="lede">Each session has its own submission period. Submissions open and close on schedule even when no one is logged in, and members are emailed when it opens, before it closes (only those who haven't submitted) and when it closes. When a session is held, anything not presented moves to the following session.</p>
+  const windowChip = (s) => s.status === 'held' ? chip('muted', 'Held') : !hasPeriod(s) ? chip('muted', 'No submission period') : isOpen(s) ? chip('st-presented', 'Open for submissions') : notYetOpen(s) ? chip('amber', 'Opens soon') : chip('muted', 'Submissions closed');
+  return `<div class="page-head"><h1>Sessions & agenda</h1>${isAdmin() ? `<div class="btn-row"><a class="btn btn-quiet" href="#/session-form">Add session</a>${upcoming().length ? '<a class="btn" href="#/submission-form">Add submission period</a>' : ''}</div>` : ''}</div>
+    <p class="lede">${isAdmin() ? 'First add the session (its date and time). Then add a submission period for it: when submissions open, the deadline, and the reminder schedule. ' : ''}Submissions open and close on schedule even when no one is logged in, and members are emailed when they open, before they close (only those who haven't submitted) and when they close. When a session is held, anything not presented moves to the following session.</p>
     <div class="rows stagger">${list.length ? list.map((s) => {
       const rs = D.resolutions.filter((r) => r.session_id === s.id);
       const onAgenda = rs.filter((r) => r.status === 'submitted').length;
@@ -581,40 +584,65 @@ function viewSessions() {
         <span class="num">${fmt(s.session_date, { day: 'numeric', month: 'short', year: undefined })}</span>
         <span class="row-main"><span class="row-title">${esc(s.title)}</span><span class="row-meta">${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}. ${s.status === 'held' ? `${plural(presented, 'resolution')} presented` : `${plural(onAgenda, 'resolution')} on the agenda. ${windowText(s)}`}</span></span>
         <span class="row-badges">${windowChip(s)}
-          ${isAdmin() ? `<a class="btn btn-quiet btn-sm" href="#/submissions/${s.id}">Submissions</a>` : ''}
+          ${isAdmin() && hasPeriod(s) ? `<a class="btn btn-quiet btn-sm" href="#/submissions/${s.id}">Submissions</a>` : ''}
           <a class="btn btn-quiet btn-sm" href="#/agenda/${s.id}">${s.status === 'held' ? 'View' : 'Agenda'}</a>
-          ${manual ? `<a class="btn btn-quiet btn-sm" href="#/session-form/${s.id}">Edit</a>` : ''}
+          ${manual ? `<a class="btn btn-quiet btn-sm" href="#/session-form/${s.id}">Edit session</a>` : ''}
+          ${manual ? `<a class="btn ${hasPeriod(s) ? 'btn-quiet ' : ''}btn-sm" href="#/submission-form/${s.id}">${hasPeriod(s) ? 'Edit submission period' : 'Add submission period'}</a>` : ''}
           ${manual && isOpen(s) ? `<button type="button" class="btn btn-quiet btn-sm" data-action="close-submissions" data-id="${s.id}">Close submissions</button>` : ''}
           ${manual && s.closed_at && !isOpen(s) && !notYetOpen(s) && (!s.submission_deadline || new Date(s.submission_deadline) > new Date()) ? `<button type="button" class="btn btn-quiet btn-sm" data-action="reopen-submissions" data-id="${s.id}">Reopen submissions</button>` : ''}
           ${canClose ? `<button type="button" class="btn btn-sm" data-action="close-session" data-id="${s.id}">Close session</button>` : ''}</span></div>`;
-    }).join('') : emptyState(isAdmin() ? 'No sessions yet. Create the first submission session.' : 'No sessions scheduled yet.', isAdmin() ? '<a class="btn" href="#/session-form">New submission session</a>' : '')}</div>`;
+    }).join('') : emptyState(isAdmin() ? 'No sessions yet. Add the first session, then add a submission period for it.' : 'No sessions scheduled yet.', isAdmin() ? '<a class="btn" href="#/session-form">Add session</a>' : '')}</div>`;
 }
 
-// Committee: create or edit a session and its submission period
+const v = (x) => (x ? esc(x) : '');
+const heldNote = () => emptyState('This session was already held, so it can\'t be edited.', '<a class="btn" href="#/sessions">See all sessions</a>');
+const missingNote = () => emptyState('This session doesn\'t exist.', '<a class="btn" href="#/sessions">See all sessions</a>');
+
+// Committee: add or edit a session (just the meeting: title, date, time)
 function viewSessionForm(id) {
   const s = id ? sess(id) : null;
-  if (id && !s) return emptyState('This session doesn\'t exist.', '<a class="btn" href="#/sessions">See all sessions</a>');
-  if (s && s.status === 'held') return emptyState('This session was already held, so it can\'t be edited.', '<a class="btn" href="#/sessions">See all sessions</a>');
-  const v = (x) => (x ? esc(x) : '');
-  const opens = s ? toLocalInput(opensAt(s)) : toLocalInput(new Date());
+  if (id && !s) return missingNote();
+  if (s && s.status === 'held') return heldNote();
   return `<a class="back" href="#/sessions">Sessions</a>
-    <div class="page-head"><h1>${s ? `Edit ${esc(s.title)}` : 'New submission session'}</h1></div>
+    <div class="page-head"><h1>${s ? `Edit ${esc(s.title)}` : 'Add session'}</h1></div>
     <form class="form" data-form="save-session" data-id="${s ? s.id : ''}" novalidate>
       <label for="ss-title">Session title</label>
       <input id="ss-title" name="title" required maxlength="120" value="${v(s && s.title)}" placeholder="e.g. Regular Session 3">
-      <label for="ss-desc">Description <span class="opt">optional, included in the opening email</span></label>
-      <textarea id="ss-desc" name="description" rows="3" maxlength="1000" placeholder="e.g. Priority topics, format reminders">${v(s && s.description)}</textarea>
       <div class="form-grid">
         <div><label for="ss-date">Session date</label><input id="ss-date" type="date" name="date" required value="${v(s && s.session_date)}"></div>
         <div><label for="ss-time">Session time</label><input id="ss-time" type="time" name="time" required value="${s ? (s.session_time || '13:00').slice(0, 5) : '13:00'}"></div>
-        <div><label for="ss-open">Submissions open</label><input id="ss-open" type="datetime-local" name="opens" required value="${opens}"></div>
-        <div><label for="ss-due">Submission deadline</label><input id="ss-due" type="datetime-local" name="deadline" required value="${s && s.submission_deadline ? toLocalInput(new Date(s.submission_deadline)) : ''}"></div>
       </div>
-      <label for="ss-remind">Reminder emails <span class="opt">hours before the deadline, separated by commas</span></label>
-      <input id="ss-remind" name="reminders" value="${(s ? s.reminder_hours : [72, 24, 3]).join(', ')}" placeholder="72, 24, 3">
-      <p class="quiet">All times are Philippine time. Every member is emailed when submissions open and when they close. Reminders go only to senators and the Governor who haven't submitted yet. Changing the deadline later emails everyone the new one.</p>
+      <p class="quiet">${s ? '' : 'Members can\'t submit for this session yet. After saving, add a submission period for it.'}</p>
       <p id="form-error" class="form-error" role="alert"></p>
-      <div class="btn-row"><button class="btn" type="submit">${s ? 'Save changes' : 'Create session'}</button><a class="btn btn-quiet" href="#/sessions">Cancel</a></div>
+      <div class="btn-row"><button class="btn" type="submit">${s ? 'Save session' : 'Add session'}</button><a class="btn btn-quiet" href="#/sessions">Cancel</a></div>
+    </form>`;
+}
+
+// Committee: add or edit the submission period of a session (opening, deadline, reminders)
+function viewSubmissionForm(id) {
+  const choices = upcoming();
+  const s = id ? sess(id) : (choices.find((x) => !hasPeriod(x)) || choices[0] || null);
+  if (id && !s) return missingNote();
+  if (!s) return emptyState('Add a session first. A submission period belongs to a session.', '<a class="btn" href="#/session-form">Add session</a>');
+  if (s.status === 'held') return heldNote();
+  const has = hasPeriod(s);
+  return `<a class="back" href="#/sessions">Sessions</a>
+    <div class="page-head"><h1>${has ? 'Edit submission period' : 'Add submission period'}</h1></div>
+    <form class="form" data-form="save-period" novalidate>
+      <label for="sp-session">For session</label>
+      ${id ? `<input type="hidden" name="session" value="${s.id}"><p class="due-note"><strong>${esc(s.title)}</strong>, ${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}</p>`
+        : `<select id="sp-session" name="session" data-period-session>${choices.map((x) => `<option value="${x.id}"${x === s ? ' selected' : ''}>${esc(x.title)}, ${fmt(x.session_date)}${hasPeriod(x) ? ' (has a submission period)' : ''}</option>`).join('')}</select>`}
+      <div class="form-grid">
+        <div><label for="sp-open">Submissions open</label><input id="sp-open" type="datetime-local" name="opens" required value="${has ? toLocalInput(opensAt(s)) : toLocalInput(new Date())}"></div>
+        <div><label for="sp-due">Submission deadline</label><input id="sp-due" type="datetime-local" name="deadline" required value="${has && s.submission_deadline ? toLocalInput(new Date(s.submission_deadline)) : ''}"></div>
+      </div>
+      <label for="sp-desc">Description <span class="opt">optional, included in the opening email</span></label>
+      <textarea id="sp-desc" name="description" rows="3" maxlength="1000" placeholder="e.g. Priority topics, format reminders">${v(s.description)}</textarea>
+      <label for="sp-remind">Reminder emails <span class="opt">hours before the deadline, separated by commas</span></label>
+      <input id="sp-remind" name="reminders" value="${(s.reminder_hours || [72, 24, 3]).join(', ')}" placeholder="72, 24, 3">
+      <p class="quiet">All times are Philippine time. The deadline must be before the session starts. Every member is emailed when submissions open and when they close. Reminders go only to senators and the Governor who haven't submitted yet. Changing the deadline later emails everyone the new one.</p>
+      <p id="form-error" class="form-error" role="alert"></p>
+      <div class="btn-row"><button class="btn" type="submit">${has ? 'Save submission period' : 'Add submission period'}</button><a class="btn btn-quiet" href="#/sessions">Cancel</a></div>
     </form>`;
 }
 
@@ -631,8 +659,8 @@ function viewSubmissions(id) {
     ['Late', count(isLate)], ['Not submitted', missing.length],
   ];
   return `<a class="back" href="#/sessions">Sessions</a>
-    <div class="page-head"><h1>Submissions for ${esc(s.title)}</h1><a class="btn btn-quiet" href="#/session-form/${s.id}">Edit session</a></div>
-    <p class="lede">${isOpen(s) ? `Open until ${fmtWhen(closesAt(s))}.` : notYetOpen(s) ? `Opens ${fmtWhen(opensAt(s))}.` : `Closed ${fmtWhen(closesAt(s))}.`} Session on ${fmtLong(s.session_date)}.</p>
+    <div class="page-head"><h1>Submissions for ${esc(s.title)}</h1><a class="btn btn-quiet" href="#/submission-form/${s.id}">Edit submission period</a></div>
+    <p class="lede">${!hasPeriod(s) ? 'No submission period set yet.' : isOpen(s) ? `Open until ${fmtWhen(closesAt(s))}.` : notYetOpen(s) ? `Opens ${fmtWhen(opensAt(s))}.` : `Closed ${fmtWhen(closesAt(s))}.`} Session on ${fmtLong(s.session_date)}.</p>
     <div class="kpis">${tiles.map(([k, n]) => `<div class="kpi glass"><span class="kpi-num">${n}</span><span class="kpi-label">${k}</span></div>`).join('')}</div>
     <section class="block"><div class="block-head"><h2>Submissions</h2><p>Open one to read it, approve or reject it.</p></div>
     ${rs.length ? `<table class="table"><thead><tr><th scope="col">Resolution</th><th scope="col">Author</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead><tbody>
@@ -675,7 +703,15 @@ function viewAgenda(id) {
   } else if (rs.length) {
     body = `${isAdmin() ? '<p class="quiet">No agenda drafted yet. Drafting orders it for you: flagged carry-overs first, then other carry-overs, then new resolutions grouped by category.</p>' : ''}
       <div class="rows stagger">${rs.map(resoRow).join('')}</div>`;
-  } else body = emptyState('Nothing is on the agenda for this session yet.');
+  } else {
+    // The agenda is built from the resolutions submitted for this session
+    const why = !hasPeriod(s) ? 'Resolutions get on the agenda when members submit them for this session. Add a submission period first so they can submit.'
+      : notYetOpen(s) ? `Resolutions get on the agenda when members submit them. Submissions for this session open ${fmtWhen(opensAt(s))}.`
+      : isOpen(s) ? `Resolutions get on the agenda as members submit them. Submissions are open until ${fmtWhen(closesAt(s))}.`
+      : 'No resolutions were submitted for this session.';
+    body = emptyState(`Nothing is on the agenda yet. ${why}`, isAdmin() && s.status === 'upcoming' && !isOpen(s) && !(hasPeriod(s) && closesAt(s) <= new Date())
+      ? `<a class="btn" href="#/submission-form/${s.id}">${hasPeriod(s) ? 'Edit submission period' : 'Add submission period'}</a>` : '');
+  }
   return `<a class="back no-print" href="#/sessions">Sessions</a>
     <div class="page-head"><h1>Agenda for ${esc(s.title)}</h1>
       <div class="btn-row no-print">${isAdmin() && rs.length ? `<button type="button" class="btn" data-action="draft-agenda" data-id="${s.id}">${saved.length ? 'Redraft the order' : 'Draft the agenda'}</button>` : ''}
@@ -728,7 +764,7 @@ function viewStats(sessionId) {
   const all = D.resolutions.filter(inScope);
   const authors = D.members.filter((m) => m.status === 'approved' && (['senator', 'governor'].includes(m.role) || all.some((r) => r.author_id === m.id)));
   // Completion: of the senators and Governor expected each session, how many submitted (sessions whose submissions have opened)
-  const windows = (pick ? [pick] : D.sessions).filter((s) => opensAt(s) <= new Date());
+  const windows = (pick ? [pick] : D.sessions).filter((s) => hasPeriod(s) && opensAt(s) <= new Date());
   const expected = authorsList();
   const slots = windows.length * expected.length;
   const filled = windows.reduce((n, s) => n + expected.filter((m) => submittedFor(s, m.id)).length, 0);
@@ -865,13 +901,13 @@ async function render(opts) {
   let html;
   if (superOnly.includes(page) && !isSuper()) {
     html = emptyState('Only the super admin can open this page.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>');
-  } else if (['stats', 'session-form', 'submissions'].includes(page) && !isAdmin()) {
+  } else if (['stats', 'session-form', 'submission-form', 'submissions'].includes(page) && !isAdmin()) {
     html = emptyState('Only the Communication Committee can open this page.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>');
   } else {
     const views = {
       dashboard: viewDashboard, resolutions: viewResolutions, resolution: () => viewResolution(arg), submit: viewSubmit,
       sessions: viewSessions, agenda: () => viewAgenda(arg), members: viewMembers, stats: () => viewStats(arg),
-      'session-form': () => viewSessionForm(arg), submissions: () => viewSubmissions(arg),
+      'session-form': () => viewSessionForm(arg), 'submission-form': () => viewSubmissionForm(arg), submissions: () => viewSubmissions(arg),
       categories: viewCategories, profile: viewProfile,
     };
     html = await (views[page] || (() => emptyState('This page doesn\'t exist.', '<a class="btn" href="#/dashboard">Go to your dashboard</a>')))();
@@ -1233,29 +1269,47 @@ const forms = {
     const fail = (msg, el) => { errBox.textContent = msg; if (el) el.focus(); };
     const id = f.dataset.id || null;
     const title = f.title.value.trim(); const date = f.date.value; const time = f.time.value || '13:00';
-    const opens = fromLocalInput(f.opens.value); const deadline = fromLocalInput(f.deadline.value);
     if (title.length < 3) return fail('Add a session title.', f.title);
     if (!date) return fail('Add the session date.', f.date);
+    const s = id ? sess(id) : null;
+    if (s && s.submission_deadline && new Date(s.submission_deadline) > new Date(`${date}T${time}:00+08:00`)) {
+      return fail(`The submission deadline (${fmtWhen(new Date(s.submission_deadline))}) is after this new session time. Change the submission period first.`, f.date);
+    }
+    const btn = f.querySelector('button[type="submit"]');
+    busy(btn, true); errBox.textContent = '';
+    const row = { title, session_date: date, session_time: time };
+    const { data, error } = id
+      ? await sb.from('sessions').update(row).eq('id', id).select('id').single()
+      : await sb.from('sessions').insert({ ...row, status: date < todayPH() ? 'held' : 'upcoming' }).select('id').single();
+    if (error) { busy(btn, false); return fail(errText(error)); }
+    if (id) { location.hash = '#/sessions'; toast(`Saved ${title}.`); return; }
+    location.hash = date < todayPH() ? '#/sessions' : '#/submission-form/' + data.id;
+    toast(`Added ${title}.${date < todayPH() ? '' : ' Now set when submissions open and the deadline.'}`);
+  },
+  async 'save-period'(f) {
+    const errBox = $('#form-error');
+    const fail = (msg, el) => { errBox.textContent = msg; if (el) el.focus(); };
+    const s = sess(f.session.value);
+    if (!s) return fail('Pick a session.');
+    const had = hasPeriod(s);
+    const opens = fromLocalInput(f.opens.value); const deadline = fromLocalInput(f.deadline.value);
     if (!opens) return fail('Set when submissions open.', f.opens);
     if (!deadline) return fail('Set the submission deadline.', f.deadline);
     if (new Date(opens) >= new Date(deadline)) return fail('The deadline has to be after submissions open.', f.deadline);
-    if (new Date(deadline) > new Date(`${date}T${time}:00+08:00`)) return fail('Set the deadline before the session starts.', f.deadline);
-    if (!id && new Date(deadline) <= new Date()) return fail('The deadline has already passed. Pick a later time.', f.deadline);
+    if (new Date(deadline) > sessionStart(s)) return fail(`Set the deadline before the session starts (${fmtWhen(sessionStart(s))}).`, f.deadline);
+    if (!had && new Date(deadline) <= new Date()) return fail('The deadline has already passed. Pick a later time.', f.deadline);
     const hours = f.reminders.value.split(',').map((x) => x.trim()).filter(Boolean).map(Number);
     if (hours.some((h) => !Number.isInteger(h) || h < 1 || h > 720)) return fail('Reminder times must be whole hours between 1 and 720, like 72, 24, 3.', f.reminders);
-    const row = {
-      title, description: f.description.value.trim() || null, session_date: date, session_time: time,
-      submissions_open_at: opens, submission_deadline: deadline, reminder_hours: [...new Set(hours)].sort((a, b) => b - a),
-    };
     const btn = f.querySelector('button[type="submit"]');
     busy(btn, true); errBox.textContent = '';
-    const { data, error } = id
-      ? await sb.from('sessions').update(row).eq('id', id).select('id').single()
-      : await sb.from('sessions').insert({ ...row, status: 'upcoming' }).select('id').single();
+    const { error } = await sb.from('sessions').update({
+      submissions_open_at: opens, submission_deadline: deadline, description: f.description.value.trim() || null,
+      reminder_hours: [...new Set(hours)].sort((a, b) => b - a),
+    }).eq('id', s.id);
     if (error) { busy(btn, false); return fail(errText(error)); }
     await sb.rpc('run_submission_jobs_now'); // send the opening or new-deadline email right away instead of waiting for the next run
-    location.hash = '#/submissions/' + data.id;
-    toast(id ? `Saved ${title}.` : new Date(opens) <= new Date() ? `Created ${title}. Submissions are open and every member is being emailed.` : `Created ${title}. Members are emailed when submissions open.`);
+    location.hash = '#/submissions/' + s.id;
+    toast(had ? 'Submission period saved.' : new Date(opens) <= new Date() ? `Submissions for ${s.title} are open. Every member is being emailed.` : `Submission period added. Members are emailed when it opens.`);
   },
   async 'add-cat'(f) {
     const name = f.name.value.trim(); if (!name) return;
@@ -1318,6 +1372,7 @@ document.addEventListener('change', (e) => {
     const m = D.members.find((x) => x.id === t.dataset.memberRole);
     setMember(m.id, t.value, m.status, `${m.full_name} is now ${ROLE_NAMES[t.value]}.`);
   } else if (t.id === 'f-cat') { const ti = $('#f-title'); if (ti) liveTitle(ti); }
+  else if (t.matches('[data-period-session]')) location.hash = '#/submission-form/' + t.value;
   else if (t.matches('[data-stats-session]')) location.hash = t.value ? `#/stats/${t.value}` : '#/stats';
 });
 document.addEventListener('keydown', (e) => {
