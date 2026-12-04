@@ -604,7 +604,10 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .portraits > * { flex: 0 0 calc((100% - 32px) / 3); }
 .portrait {
   position: relative; margin: 0; aspect-ratio: 4 / 5.6; overflow: hidden; border-radius: 6px;
-  background: linear-gradient(160deg, #0F5A96 0%, var(--deep) 70%); color: #fff; isolation: isolate;
+  /* The arc is part of the card's background, so it passes behind the person instead of across their head */
+  background: radial-gradient(circle at 50% 62%, transparent 0 56%, rgba(255, 255, 255, 0.28) 56.2%, transparent 56.6%),
+    linear-gradient(160deg, #0F5A96 0%, var(--deep) 70%);
+  color: #fff; isolation: isolate;
   box-shadow: 0 14px 34px rgba(4, 30, 60, 0.22);
 }
 /* The photo sits inside the thin frame, below the title band. It's zoomed from the bottom
@@ -619,8 +622,7 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
   background: linear-gradient(to bottom, rgba(6, 42, 77, 0.55) 0%, rgba(6, 42, 77, 0) 32%, rgba(6, 42, 77, 0) 58%, rgba(4, 24, 46, 0.82) 100%); }
 /* Thin frame and a wide arc, like a lens over the water */
 .portrait::after { content: ""; position: absolute; inset: 10px; pointer-events: none;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  background: radial-gradient(circle at 50% 62%, transparent 0 58%, rgba(255, 255, 255, 0.28) 58.2%, transparent 58.6%); }
+  border: 1px solid rgba(255, 255, 255, 0.32); }
 /* Same on every card: title top left, small shield top right */
 .portrait-title {
   position: absolute; top: 24px; left: 22px; right: 22px; padding-right: 40px;
