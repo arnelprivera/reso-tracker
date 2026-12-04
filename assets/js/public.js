@@ -39,11 +39,9 @@ async function loadPublished() {
 
 // ---------- Home ----------
 async function home() {
-  const [next, resos, members, groups] = await Promise.allSettled([
+  const [next, resos] = await Promise.allSettled([
     sb.from('sessions').select('title, session_date, session_time').eq('status', 'upcoming').gte('session_date', todayPH()).order('session_date').limit(1),
     loadPublished(),
-    sb.from('profiles').select('id, full_name, role, position_title, photo_url').eq('status', 'approved').order('full_name'),
-    sb.from('group_photos').select('role, photo_url'),
   ]);
 
   const nc = $('#next-card');
@@ -63,7 +61,15 @@ async function home() {
     latest.innerHTML = list.length ? list.map(card).join('')
       : '<div class="empty" style="grid-column:1/-1"><p>No resolutions have been published yet. They appear here after the council presents them.</p></div>';
   }
+  await members();
+}
 
+// ---------- Members (its own page, and a section on the home page) ----------
+async function members() {
+  const [members, groups] = await Promise.allSettled([
+    sb.from('profiles').select('id, full_name, role, position_title, photo_url').eq('status', 'approved').order('full_name'),
+    sb.from('group_photos').select('role, photo_url'),
+  ]);
   const ml = $('#member-list');
   const m = members.status === 'fulfilled' ? members.value : null;
   if (!m || m.error) { ml.innerHTML = failBox('Members couldn\'t load. ' + errText(m && m.error)); return; }
@@ -88,8 +94,8 @@ async function home() {
       <div class="portraits">${people.map((p, i) => portrait(p, ROLE_TITLE[p.role] || 'Member', i % 3)).join('')}</div>`
     : '<div class="empty"><p>The member list appears here once the council\'s accounts are approved.</p></div>';
   reveal(document);
-  // The member list loads after the page, so jump to #members once it exists
-  if (location.hash === '#members') $('#members').scrollIntoView({ block: 'start' });
+  // Old links to /#members: jump there once the list exists
+  if (location.hash === '#members' && $('#members')) $('#members').scrollIntoView({ block: 'start' });
 }
 
 // ---------- Entrance effects ----------
@@ -170,5 +176,5 @@ async function detail() {
   if (wv) renderWord(url, wv);
 }
 
-const run = { home, list, detail }[page];
+const run = { home, list, detail, members }[page];
 if (run) run().catch((e) => { const m = $('#main'); if (m) m.insertAdjacentHTML('afterbegin', failBox(errText(e))); });

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Members | Legislative</title>
+  <meta name="description" content="The Governor, senators and Communication Committee of the Legislative.">
+  <script>try { var t = localStorage.getItem('reso-theme'); if (t) document.documentElement.dataset.theme = t; document.documentElement.classList.add(sessionStorage.getItem('reso-intro-seen') ? 'no-intro' : 'intro-on'); } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap">
+  <link rel="icon" type="image/png" href="/assets/img/favicon.png">
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="members">
+  <div class="intro" id="intro" aria-hidden="true"><div class="intro-lockup"><div class="intro-shield"><img src="/assets/img/logo-shield.png" alt=""></div><span class="intro-rule"></span><span class="intro-word">LEGISLATIVE</span></div></div>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="/"><img class="brand-logo" src="/assets/img/logo-shield.png" alt="" width="40" height="40"><span class="brand-text"><strong>Legislative</strong><small>Resolutions and members</small></span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/resolutions.html">Resolutions</a>
+        <a href="/members.html" aria-current="page">Members</a>
+        <button type="button" class="icon-btn" id="theme-btn"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main" id="main">
+    <section class="section" id="members">
+      <div class="section-head"><h1>Legislative members</h1></div>
+      <p class="lede">The people who represent you in the Legislative.</p>
+      <div id="member-list"><div class="portraits"><div class="sk sk-portrait"></div><div class="sk sk-portrait"></div><div class="sk sk-portrait"></div></div></div>
+    </section>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/assets/js/public.js"></script>
+</body>
+</html>
