@@ -364,6 +364,7 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 /* ---------- Forms ---------- */
 .form { max-width: 660px; display: flex; flex-direction: column; }
 .form > label { font-weight: 600; margin: 18px 0 6px; }
+.form .college-wrap { margin-top: 14px; }
 .form .opt { font-weight: 400; color: var(--muted); font-size: 0.85rem; }
 .form .remind-say { margin: 6px 0 0; font-weight: 600; color: var(--primary-text); font-size: 0.92rem; }
 .form .btn-row { margin-top: 22px; }

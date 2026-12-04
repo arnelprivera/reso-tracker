@@ -66,32 +66,27 @@ async function home() {
 
 // ---------- Members (its own page, and a section on the home page) ----------
 async function members() {
-  const [members, groups] = await Promise.allSettled([
-    sb.from('profiles').select('id, full_name, role, position_title, photo_url').eq('status', 'approved').order('full_name'),
-    sb.from('group_photos').select('role, photo_url'),
-  ]);
   const ml = $('#member-list');
-  const m = members.status === 'fulfilled' ? members.value : null;
+  let m;
+  try { m = await sb.from('profiles').select('id, full_name, role, position_title, photo_url, college').eq('status', 'approved').order('full_name'); } catch (e) { m = { error: e }; }
   if (!m || m.error) { ml.innerHTML = failBox('Members couldn\'t load. ' + errText(m && m.error)); return; }
-  const gp = groups.status === 'fulfilled' && groups.value.data ? groups.value.data : [];
   // One list of legislative members: Governor first, then senators, then the Committee
   const ROLE_ORDER = { governor: 0, senator: 1, admin: 2 };
   const ROLE_TITLE = { governor: 'Governor', senator: 'Senator', admin: 'Communication Committee' };
-  const portrait = (p, title, i) => {
+  const portrait = (p, roleTitle, i) => {
     const src = photoUrl(p.photo_url);
+    // A Governor's college leads: "CITE Governor"
+    const title = p.role === 'governor' && p.college ? `${p.college} Governor` : p.position_title || roleTitle;
     return `<figure class="portrait${src ? '' : ' no-photo'}" style="--i:${i}">
       ${src ? `<img src="${esc(src)}" alt="${esc(p.full_name)}" loading="lazy">` : `<span class="portrait-ph" aria-hidden="true">${PERSON}</span>`}
       ${src ? '<img class="portrait-mark" src="/assets/img/logo-shield.png" alt="" aria-hidden="true">' : ''}
-      <span class="portrait-title" aria-hidden="true">${esc(p.position_title || title)}</span>
-      <figcaption><strong>${esc(p.full_name)}</strong><span class="sr-only">, ${esc(p.position_title || title)}</span></figcaption>
+      <span class="portrait-title" aria-hidden="true">${esc(title)}</span>
+      <figcaption><strong>${esc(p.full_name)}</strong><span class="sr-only">, ${esc(title)}</span></figcaption>
     </figure>`;
   };
   const people = [...m.data].sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9) || a.full_name.localeCompare(b.full_name));
-  const g = gp.find((x) => x.role === 'all');
-  const banner = g && photoUrl(g.photo_url);
   ml.innerHTML = people.length
-    ? `${banner ? `<figure class="group-banner"><img src="${esc(banner)}" alt="Legislative members" loading="lazy"><span class="group-banner-title" aria-hidden="true">Legislative members</span></figure>` : ''}
-      <div class="portraits">${people.map((p, i) => portrait(p, ROLE_TITLE[p.role] || 'Member', i % 3)).join('')}</div>`
+    ? `<div class="portraits">${people.map((p, i) => portrait(p, ROLE_TITLE[p.role] || 'Member', i % 3)).join('')}</div>`
     : '<div class="empty"><p>The member list appears here once the council\'s accounts are approved.</p></div>';
   reveal(document);
   // Old links to /#members: jump there once the list exists

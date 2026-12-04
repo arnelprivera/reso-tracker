@@ -8,6 +8,9 @@ import * as ai from './ai.js';
 const st = { session: null, me: null, uid: null, bellOpen: false, lastUnread: null, celebrate: null, navToken: 0 };
 const D = { sessions: [], categories: [], resolutions: [], members: [], notes: [], groupPhotos: [] };
 const ROLE_NAMES = { admin: 'Communication Committee', senator: 'Senator', governor: 'Governor' };
+// Colleges a Governor can represent
+const COLLEGES = ['CITE', 'CAS', 'CBM', 'CTE', 'CET', 'COA'];
+const collegeSelect = (id, value, attrs) => `<select id="${id}" ${attrs || ''}><option value="">Choose a college</option>${COLLEGES.map((c) => `<option${c === value ? ' selected' : ''}>${c}</option>`).join('')}</select>`;
 const STATUS = { submitted: 'Submitted', rejected: 'Rejected', presented: 'Presented', published: 'Published', archived: 'Archived' };
 const REVIEW = { pending: 'Awaiting review', approved: 'Approved', rejected: 'Rejected' };
 const MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
@@ -15,7 +18,9 @@ const ACCEPT = '.pdf,.doc,.docx,' + Object.values(MIME).join(',');
 
 const isAdmin = () => !!st.me && st.me.role === 'admin' && st.me.status === 'approved';
 const isSuper = () => isAdmin() && !!st.me.is_super;
-const roleLabel = (m) => (m.role === 'admin' && m.is_super ? 'Super admin, Communication Committee' : ROLE_NAMES[m.role]);
+// "CITE Governor", "Super admin, Communication Committee", or the plain role name
+const roleLabel = (m) => (m.role === 'admin' && m.is_super ? 'Super admin, Communication Committee'
+  : m.role === 'governor' && m.college ? `${m.college} Governor` : ROLE_NAMES[m.role]);
 const sess = (id) => D.sessions.find((s) => s.id === id);
 const reso = (id) => D.resolutions.find((r) => r.id === id);
 const catName = (id) => (D.categories.find((c) => c.id === id) || {}).name || 'Uncategorized';
@@ -75,13 +80,10 @@ async function refresh() {
     sb.from('session_no_resolution').select('session_id, user_id'),
     sb.from('agenda_items').select('*').order('position').order('created_at'),
   ];
-  if (isSuper()) q.push(sb.from('group_photos').select('*'));
   const res = await Promise.all(q);
   const bad = res.find((r) => r.error);
   if (bad) throw bad.error;
-  [D.sessions, D.categories, D.resolutions, D.members, D.notes, D.noReso, D.agenda] = res.slice(0, 7).map((r) => r.data);
-  D.groupPhotos = res[7] ? res[7].data : [];
-  const mine = D.members.find((m) => m.id === st.uid);
+  [D.sessions, D.categories, D.resolutions, D.members, D.notes, D.noReso, D.agenda] = res.slice(0, 7).map((r) => r.data);  const mine = D.members.find((m) => m.id === st.uid);
   if (mine) st.me = mine;
 }
 async function refreshNotes() {
@@ -175,6 +177,7 @@ function viewSignup() {
         <label><input type="radio" name="role" value="senator" checked><span><strong>Senator</strong><small>Member of the Senate</small></span></label>
         <label><input type="radio" name="role" value="governor"><span><strong>Governor</strong><small>Student Governor</small></span></label>
       </div>
+      <div id="s-college-wrap" class="college-wrap" hidden><label for="s-college">College</label>${collegeSelect('s-college', '', 'name="college"')}</div>
       <label for="s-pos">Position title <span class="opt">optional, shown on the public website</span></label>
       <input id="s-pos" name="position_title" placeholder="e.g. Senator, Committee on Finance">
       <label for="s-email">Email</label><input id="s-email" name="email" type="email" autocomplete="email" required>
@@ -507,6 +510,10 @@ function actionsPanel(r) {
   if (isAdmin() && r.status === 'archived') {
     parts.push(`<div class="act"><p>Archived resolutions stay on the public website, marked as archived.</p><button type="button" class="btn btn-quiet" data-action="restore" data-id="${r.id}">Restore to published</button></div>`);
   }
+  if (isSuper()) {
+    parts.push(`<div class="act"><p>${['published', 'archived'].includes(r.status) ? 'Deleting removes it from the public website too.' : 'Deleting removes it and its file for good.'} This can't be undone.</p>
+      <button type="button" class="btn btn-quiet btn-sm danger-text" data-action="delete-reso" data-id="${r.id}">Delete resolution</button></div>`);
+  }
   return parts.length ? `<section class="panel"><h2>Actions</h2>${parts.join('')}</section>` : '';
 }
 
@@ -722,9 +729,9 @@ function viewSubmissions(id) {
         <td><div class="row-badges">${badges(r)}</div></td></tr>`).join('')}
     </tbody></table>` : '<p class="quiet">Nothing submitted for this session yet.</p>'}</section>
     <section class="block"><div class="block-head"><h2>Not responded yet</h2><p>${isOpen(s) ? 'No submission and no "no resolution" answer. They get the reminder emails before the deadline.' : 'Senators and the Governor who neither submitted nor said they had no resolution.'}</p></div>
-    ${missing.length ? `<ul class="plain-list">${missing.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${ROLE_NAMES[m.role]}</small></li>`).join('')}</ul>` : '<p class="quiet">Everyone has responded.</p>'}</section>
+    ${missing.length ? `<ul class="plain-list">${missing.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${esc(roleLabel(m))}</small></li>`).join('')}</ul>` : '<p class="quiet">Everyone has responded.</p>'}</section>
     <section class="block"><div class="block-head"><h2>No resolution this session</h2><p>They said they have no resolution, so they don't get reminders.</p></div>
-    ${none.length ? `<ul class="plain-list">${none.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${ROLE_NAMES[m.role]}</small></li>`).join('')}</ul>` : '<p class="quiet">No one so far.</p>'}</section>`;
+    ${none.length ? `<ul class="plain-list">${none.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${esc(roleLabel(m))}</small></li>`).join('')}</ul>` : '<p class="quiet">No one so far.</p>'}</section>`;
 }
 
 // The agenda is typed in by the Communication Committee, item by item
@@ -843,6 +850,7 @@ function viewMembers() {
     const opts = Object.keys(ROLE_NAMES).filter((r) => isSuper() || r !== 'admin' || m.role === 'admin');
     const why = m.id === st.uid ? 'You can\'t change your own role' : 'Only a super admin can change Committee accounts';
     return `<select data-member-role="${m.id}" aria-label="Role for ${esc(m.full_name)}"${locked(m) ? ` disabled title="${why}"` : ''}>${opts.map((r) => `<option value="${r}"${m.role === r ? ' selected' : ''}>${ROLE_NAMES[r]}</option>`).join('')}</select>
+      ${m.role === 'governor' ? collegeSelect(`college-${m.id}`, m.college, `data-member-college="${m.id}" aria-label="College for ${esc(m.full_name)}"${isSuper() ? '' : ' disabled'}`) : ''}
       ${m.is_super ? chip('st-published', 'Super admin') : ''}`;
   };
   const actionsFor = (m) => {
@@ -860,11 +868,9 @@ function viewMembers() {
     ${isSuper() ? 'As super admin, you also decide who is on the Communication Committee and who else is a super admin.' : 'Only a super admin can add or remove Communication Committee members.'}</p>
     <section class="block"><div class="block-head"><h2>Waiting for approval</h2></div>
     ${pending.length ? `<table class="table"><thead><tr><th scope="col">Name</th><th scope="col">Signed up as</th><th scope="col">Signed up</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
-      ${pending.map((m) => `<tr><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${ROLE_NAMES[m.role]}</td><td>${fmt(m.created_at)}</td>
+      ${pending.map((m) => `<tr><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${esc(roleLabel(m))}</td><td>${fmt(m.created_at)}</td>
         <td><div class="btn-row"><button type="button" class="btn btn-sm" data-action="member-approve" data-id="${m.id}">Approve</button><button type="button" class="btn btn-quiet btn-sm" data-action="member-reject" data-id="${m.id}">Reject</button></div></td></tr>`).join('')}
     </tbody></table>` : '<p class="quiet">No one is waiting. New sign-ups appear here and in your notifications.</p>'}</section>
-    <section class="block"><div class="block-head"><h2>Group photo</h2><p>Shown as a wide banner above the legislative members on the public website. Use a landscape photo of everyone.</p></div>
-      ${(() => { const g = D.groupPhotos.find((x) => x.role === 'all'); return photoPicker('group', 'all', g && g.photo_url, 'Legislative members', true); })()}</section>
     <section class="block"><div class="block-head"><h2>All members</h2><p>Members can add their own photo in My profile, or you can add it here.</p></div>
     <table class="table"><thead><tr><th scope="col">Photo</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${others.map((m) => `<tr><td>${photoPicker(m.id === st.uid ? 'self' : 'member', m.id, m.photo_url, m.full_name)}</td><td><strong>${esc(m.full_name)}</strong><small>${esc(m.email)}${m.position_title ? `. ${esc(m.position_title)}` : ''}</small></td><td>${roleSel(m)}</td>
@@ -999,6 +1005,7 @@ function viewProfile() {
       <label for="p-pos">Position title <span class="opt">optional</span></label><input id="p-pos" name="position_title" value="${esc(m.position_title || '')}" placeholder="e.g. Senator, Committee on Finance">
       <label>Email</label><input value="${esc(m.email)}" disabled>
       <label>Role</label><input value="${ROLE_NAMES[m.role]}" disabled>
+      ${m.role === 'governor' ? `<label for="p-college">College <span class="opt">shown on the public website as e.g. "CITE Governor"</span></label>${collegeSelect('p-college', m.college, 'name="college"')}` : ''}
       <div class="btn-row"><button class="btn" type="submit">Save profile</button></div>
     </form>`;
 }
@@ -1259,6 +1266,17 @@ const actions = {
     if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
     await reload(); toast('Undone. Reminders are back on until you submit.');
   },
+  async 'delete-reso'(id, btn) {
+    const r = reso(id); if (!r) return;
+    const where = ['published', 'archived'].includes(r.status) ? ' It will disappear from the public website.' : '';
+    if (!confirm(`Delete ${r.number} "${r.title}" and its file for good?${where} This can't be undone.`)) return;
+    busy(btn, true);
+    const { data, error } = await sb.from('resolutions').delete().eq('id', id).select('id');
+    if (error || !data || !data.length) { busy(btn, false); toast(error ? errText(error) : 'Only the super admin can delete resolutions.', { error: true }); return; }
+    if (r.file_path) await sb.storage.from(BUCKET).remove([r.file_path]); // file goes too; the row is already gone either way
+    location.hash = '#/resolutions';
+    await reload(); toast(`Deleted ${r.number}.`);
+  },
   async 'delete-session'(id, btn) {
     const s = sess(id);
     const n = D.resolutions.filter((r) => r.session_id === id && r.status !== 'rejected').length;
@@ -1409,11 +1427,13 @@ const forms = {
     if (!name) { err.textContent = 'Add your full name.'; f.full_name.focus(); return; }
     if (!f.email.checkValidity() || !email) { err.textContent = 'Add a valid email address.'; f.email.focus(); return; }
     if (pass.length < 8) { err.textContent = 'Use a password with at least 8 characters.'; f.password.focus(); return; }
+    const college = f.role.value === 'governor' ? f.college.value : '';
+    if (f.role.value === 'governor' && !college) { err.textContent = 'Choose the college you represent.'; f.college.focus(); return; }
     const btn = f.querySelector('button[type="submit"]');
     busy(btn, true); err.textContent = '';
     const { data, error } = await sb.auth.signUp({
       email, password: pass,
-      options: { data: { full_name: name, role: f.role.value, position_title: f.position_title.value.trim() }, emailRedirectTo: location.origin + '/portal/' },
+      options: { data: { full_name: name, role: f.role.value, college, position_title: f.position_title.value.trim() }, emailRedirectTo: location.origin + '/portal/' },
     });
     busy(btn, false);
     if (error) { err.textContent = errText(error); return; }
@@ -1531,7 +1551,9 @@ const forms = {
   async profile(f) {
     const btn = f.querySelector('button[type="submit"]');
     busy(btn, true);
-    const { error } = await sb.from('profiles').update({ full_name: f.full_name.value.trim(), position_title: f.position_title.value.trim() || null }).eq('id', st.uid);
+    const row = { full_name: f.full_name.value.trim(), position_title: f.position_title.value.trim() || null };
+    if (f.college) row.college = f.college.value || null;
+    const { error } = await sb.from('profiles').update(row).eq('id', st.uid);
     busy(btn, false);
     if (error) { toast(errText(error), { error: true }); return; }
     await reload(); toast('Profile saved.');
@@ -1583,6 +1605,14 @@ document.addEventListener('change', (e) => {
   } else if (t.matches('[data-member-role]')) {
     const m = D.members.find((x) => x.id === t.dataset.memberRole);
     setMember(m.id, t.value, m.status, `${m.full_name} is now ${ROLE_NAMES[t.value]}.`);
+  } else if (t.matches('[data-member-college]')) {
+    const m = D.members.find((x) => x.id === t.dataset.memberCollege);
+    sb.rpc('admin_set_college', { target: m.id, c: t.value || null }).then(async ({ error }) => {
+      if (error) { toast(errText(error), { error: true }); return; }
+      await reload(); toast(t.value ? `${m.full_name} is now ${t.value} Governor.` : `Removed ${m.full_name}'s college.`);
+    });
+  } else if (t.matches('input[name="role"]') && $('#s-college-wrap')) {
+    $('#s-college-wrap').hidden = t.value !== 'governor';
   } else if (t.id === 'f-cat') { const ti = $('#f-title'); if (ti) liveTitle(ti); }
   else if (t.matches('[data-period-session]')) location.hash = '#/submission-form/' + t.value;
   else if (t.matches('[data-stats-session]')) location.hash = t.value ? `#/stats/${t.value}` : '#/stats';
