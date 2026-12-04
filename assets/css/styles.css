@@ -626,6 +626,44 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .sk-portrait { aspect-ratio: 4 / 5.6; border-radius: 6px; }
 #governor, #senators, #committee, #members { scroll-margin-top: 90px; }
 
+/* ---------- Logo intro (first page of a visit) ---------- */
+/* Shield rises in, a divider draws, the wordmark opens out from its brackets, light sweeps the shield, then the curtain lifts. */
+.intro { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #F2EFE8; color: #0B2F5E;
+  transition: transform 0.75s cubic-bezier(0.7, 0, 0.2, 1), opacity 0.75s; animation: intro-fallback 0.5s 5s forwards; }
+html.no-intro .intro, .intro.is-gone { display: none; }
+.intro.is-out { transform: translateY(-100%); }
+@keyframes intro-fallback { to { opacity: 0; visibility: hidden; } }
+.intro-lockup { display: flex; align-items: center; gap: clamp(16px, 4vw, 34px); }
+.intro-shield { position: relative; width: clamp(64px, 14vw, 108px); aspect-ratio: 1; animation: intro-shield 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.intro-shield img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* light sweep, masked to the shield's own shape */
+.intro-shield::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.75) 50%, transparent 65%) -150% 0 / 250% 100% no-repeat;
+  -webkit-mask: url(/assets/img/logo-shield.png) center / contain no-repeat; mask: url(/assets/img/logo-shield.png) center / contain no-repeat;
+  animation: intro-shine 0.9s 1s ease-in-out both; }
+.intro-rule { width: 2px; height: clamp(70px, 15vw, 120px); background: currentColor; transform-origin: center; animation: intro-rule 0.5s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.intro-word { display: flex; align-items: center; gap: 0.18em; font: 700 clamp(1.7rem, 6vw, 3.4rem)/1 var(--sans); letter-spacing: 0.04em;
+  animation: intro-word 0.75s 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.intro-word::before, .intro-word::after { content: ""; width: 0.2em; height: 1.35em; background: currentColor; border-radius: 0.1em 0 0 0.1em; }
+.intro-word::after { border-radius: 0 0.1em 0.1em 0; }
+@keyframes intro-shield { from { opacity: 0; transform: translateY(16px) scale(0.88); filter: blur(6px); } }
+@keyframes intro-rule { from { transform: scaleY(0); } }
+@keyframes intro-word { from { clip-path: inset(0 50% 0 50%); letter-spacing: -0.06em; opacity: 0.4; } to { clip-path: inset(0 0 0 0); } }
+@keyframes intro-shine { from { background-position: -150% 0; } to { background-position: 250% 0; } }
+[data-theme="dark"] .intro { background: #06121F; color: #E2EDF7; }
+[data-theme="dark"] .intro-shield img { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.9)); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .intro { background: #06121F; color: #E2EDF7; }
+  :root:not([data-theme="light"]) .intro-shield img { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.9)); }
+}
+@media (max-width: 520px) { .intro-lockup { flex-direction: column; gap: 14px; } .intro-rule { width: 70px; height: 2px; animation-name: intro-rule-x; } }
+@keyframes intro-rule-x { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .intro, .intro-shield, .intro-shield::after, .intro-rule, .intro-word { animation: none; transition: opacity 0.3s; }
+  .intro.is-out { transform: none; opacity: 0; }
+}
+/* The page's own entrance waits until the curtain lifts */
+html.intro-on .site-header, html.intro-on .landing-hero > div > *, html.intro-on .landing-hero .next-card { animation-play-state: paused; }
+
 /* ---------- Entrance effects (public website) ---------- */
 /* On load: the header drops in, then the hero rises out of a soft blur */
 @keyframes drop-in { from { transform: translateY(-100%); opacity: 0; } }

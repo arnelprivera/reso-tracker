@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Published resolutions | Legislative</title>
-  <script>try { var t = localStorage.getItem('reso-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script>try { var t = localStorage.getItem('reso-theme'); if (t) document.documentElement.dataset.theme = t; document.documentElement.classList.add(sessionStorage.getItem('reso-intro-seen') ? 'no-intro' : 'intro-on'); } catch (e) {}</script>
   <link rel="icon" type="image/png" href="/assets/img/favicon.png">
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
 <body data-page="list">
+  <div class="intro" id="intro" aria-hidden="true"><div class="intro-lockup"><div class="intro-shield"><img src="/assets/img/logo-shield.png" alt=""></div><span class="intro-rule"></span><span class="intro-word">LEGISLATIVE</span></div></div>
   <header class="site-header">
     <div class="inner">
       <a class="brand" href="/"><img class="brand-logo" src="/assets/img/logo-shield.png" alt="" width="40" height="40"><span class="brand-text"><strong>Legislative</strong><small>Resolutions and members</small></span></a>

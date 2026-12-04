@@ -18,6 +18,27 @@ export async function uploadPhoto(folder, file) {
   return sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+// Logo intro: shown on the first page of a visit, then the curtain lifts once the page is ready
+(function intro() {
+  const el = document.getElementById('intro');
+  if (!el || document.documentElement.classList.contains('no-intro')) return;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const minMs = still ? 400 : 1900; // let the logo animation finish
+  const started = performance.now();
+  let gone = false;
+  const lift = () => {
+    if (gone) return; gone = true;
+    try { sessionStorage.setItem('reso-intro-seen', '1'); } catch (e) { /* ignore */ }
+    setTimeout(() => {
+      el.classList.add('is-out');
+      document.documentElement.classList.remove('intro-on');
+      setTimeout(() => el.classList.add('is-gone'), 800);
+    }, Math.max(0, minMs - (performance.now() - started)));
+  };
+  if (document.readyState === 'complete') lift(); else window.addEventListener('load', lift, { once: true });
+  setTimeout(lift, 3500); // never hold the page longer than this
+})();
+
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
