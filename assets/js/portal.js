@@ -64,13 +64,14 @@ async function refresh() {
     sb.from('profiles').select('*').order('created_at'),
     sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(40),
     sb.from('session_no_resolution').select('session_id, user_id'),
+    sb.from('agenda_items').select('*').order('position').order('created_at'),
   ];
   if (isSuper()) q.push(sb.from('group_photos').select('*'));
   const res = await Promise.all(q);
   const bad = res.find((r) => r.error);
   if (bad) throw bad.error;
-  [D.sessions, D.categories, D.resolutions, D.members, D.notes, D.noReso] = res.slice(0, 6).map((r) => r.data);
-  D.groupPhotos = res[6] ? res[6].data : [];
+  [D.sessions, D.categories, D.resolutions, D.members, D.notes, D.noReso, D.agenda] = res.slice(0, 7).map((r) => r.data);
+  D.groupPhotos = res[7] ? res[7].data : [];
   const mine = D.members.find((m) => m.id === st.uid);
   if (mine) st.me = mine;
 }
@@ -372,7 +373,7 @@ function viewDashboard() {
     hero = `<section class="hero"><div class="hero-top"><div class="hero-text">
         <p class="hero-kicker">Next session, ${esc(ns.title)}</p>
         <h1>${fmtLong(ns.session_date)}</h1>
-        <p class="hero-sub">${relDays(daysUntil(ns.session_date))}, ${fmtTime(ns.session_time)}. ${plural(onAgenda.length, 'resolution')} on the agenda${missing ? `, ${missing} still without a file` : ''}.</p>
+        <p class="hero-sub">${relDays(daysUntil(ns.session_date))}, ${fmtTime(ns.session_time)}. ${plural(agendaOf(ns.id).length, 'agenda item')}, ${plural(onAgenda.length, 'resolution')} submitted${missing ? `, ${missing} still without a file` : ''}.</p>
       </div>${countdownHtml(ns)}</div>${docket()}</section>`;
   } else {
     hero = `<section class="hero"><h1>No upcoming session</h1>
@@ -394,7 +395,7 @@ function viewDashboard() {
   } else {
     const mine = D.resolutions.filter((r) => r.author_id === st.uid && r.status !== 'archived');
     body = `<section class="block"><div class="block-head"><h2>Your resolutions</h2><a class="btn" href="#/submit">Submit a resolution</a></div>
-      ${mine.length ? `<div class="rows stagger">${mine.map(resoRow).join('')}</div>` : emptyState('You haven\'t submitted a resolution yet. Submit one and it goes on the agenda for the next session.')}</section>`;
+      ${mine.length ? `<div class="rows stagger">${mine.map(resoRow).join('')}</div>` : emptyState('You haven\'t submitted a resolution yet. Submit one while submissions are open for a session.')}</section>`;
   }
   return hero + body;
 }
@@ -507,7 +508,7 @@ async function viewResolution(id) {
   const s = sess(r.session_id);
   const where = r.status === 'rejected' ? (s ? `Submitted for ${s.title}. Rejected by the Communication Committee` : 'Rejected by the Communication Committee')
     : r.status === 'submitted'
-    ? (s ? `On the agenda for ${s.title}, ${fmtLong(s.session_date)}` : 'Waiting for the next session to be scheduled')
+    ? (s ? `Submitted for ${s.title}, ${fmtLong(s.session_date)}` : 'Waiting for the next session to be scheduled')
     : (s ? `Presented at ${s.title}, ${fmt(s.session_date)}` : '');
   const canUpload = r.status === 'submitted' && (r.author_id === st.uid || isAdmin());
   const lateNote = canUpload && s && !r.file_path && closesAt(s) < new Date() ? '<div class="notice">Submissions for this session have closed. You can still upload the file, but it will be marked late.</div>' : '';
@@ -615,16 +616,17 @@ function viewSessions() {
     <p class="lede">${isAdmin() ? 'First add the session (its date and time). Then add a submission period for it: when submissions open, the deadline, and the reminder schedule. ' : ''}Submissions open and close on schedule even when no one is logged in, and members are emailed when they open, before they close (only those who haven't submitted) and when they close. When a session is held, anything not presented moves to the following session.</p>
     <div class="rows stagger">${list.length ? list.map((s) => {
       const rs = D.resolutions.filter((r) => r.session_id === s.id);
-      const onAgenda = rs.filter((r) => r.status === 'submitted').length;
+      const submitted = rs.filter((r) => r.status === 'submitted').length;
+      const items = agendaOf(s.id).length;
       const presented = rs.filter((r) => ['presented', 'published', 'archived'].includes(r.status)).length;
       const canClose = isAdmin() && s.status === 'upcoming' && s.session_date <= todayPH();
       const manual = isAdmin() && s.status === 'upcoming';
       return `<div class="row session-row${s === ns ? ' is-next' : ''}">
         <span class="num">${fmt(s.session_date, { day: 'numeric', month: 'short', year: undefined })}</span>
-        <span class="row-main"><span class="row-title">${esc(s.title)}</span><span class="row-meta">${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}. ${s.status === 'held' ? `${plural(presented, 'resolution')} presented` : `${plural(onAgenda, 'resolution')} on the agenda. ${windowText(s)}`}</span></span>
+        <span class="row-main"><span class="row-title">${esc(s.title)}</span><span class="row-meta">${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}. ${s.status === 'held' ? `${plural(presented, 'resolution')} presented` : `${plural(items, 'agenda item')}, ${plural(submitted, 'resolution')} submitted. ${windowText(s)}`}</span></span>
         <span class="row-badges">${windowChip(s)}
           ${isAdmin() && hasPeriod(s) ? `<a class="btn btn-quiet btn-sm" href="#/submissions/${s.id}">Submissions</a>` : ''}
-          <a class="btn btn-quiet btn-sm" href="#/agenda/${s.id}">${s.status === 'held' ? 'View' : 'Agenda'}</a>
+          <a class="btn btn-quiet btn-sm" href="#/agenda/${s.id}">Agenda</a>
           ${manual ? `<a class="btn btn-quiet btn-sm" href="#/session-form/${s.id}">Edit session</a>` : ''}
           ${manual ? `<a class="btn ${hasPeriod(s) ? 'btn-quiet ' : ''}btn-sm" href="#/submission-form/${s.id}">${hasPeriod(s) ? 'Edit submission period' : 'Add submission period'}</a>` : ''}
           ${manual && isOpen(s) ? `<button type="button" class="btn btn-quiet btn-sm" data-action="close-submissions" data-id="${s.id}">Close submissions</button>` : ''}
@@ -715,51 +717,43 @@ function viewSubmissions(id) {
     ${none.length ? `<ul class="plain-list">${none.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${ROLE_NAMES[m.role]}</small></li>`).join('')}</ul>` : '<p class="quiet">No one so far.</p>'}</section>`;
 }
 
-function agendaItems(s) {
-  const rs = D.resolutions.filter((r) => r.session_id === s.id && r.status === 'submitted');
-  const saved = rs.filter((r) => r.agenda_position != null).sort((a, b) => a.agenda_position - b.agenda_position);
-  return { rs, saved, extra: rs.filter((r) => r.agenda_position == null) };
+// The agenda is typed in by the Communication Committee, item by item
+const agendaOf = (sid) => (D.agenda || []).filter((a) => a.session_id === sid);
+
+function agendaForm(s, a) {
+  return `<form class="form agenda-form" data-form="agenda-item" data-session="${s.id}" data-id="${a ? a.id : ''}" novalidate>
+    <label>Item<input name="title" required maxlength="300" value="${a ? esc(a.title) : ''}" placeholder="e.g. Call to order, Roll call, Reading of the minutes"></label>
+    <label>Details <span class="opt">(optional)</span><textarea name="details" rows="2" maxlength="2000" placeholder="Who leads it, what is discussed, or any note for members">${a && a.details ? esc(a.details) : ''}</textarea></label>
+    <p class="form-error" role="alert"></p>
+    <div class="btn-row"><button class="btn" type="submit">${a ? 'Save item' : 'Add to agenda'}</button>${a ? '<button type="button" class="btn btn-quiet" data-action="agenda-cancel">Cancel</button>' : ''}</div>
+  </form>`;
 }
-const reasonFor = (r) => (r.carry_count >= 2 ? `Flagged. Carried over ${r.carry_count} times` : r.carry_count === 1 ? 'Carried over once' : `New. ${catName(r.category_id)}`);
 
 function viewAgenda(id) {
   const s = sess(id);
   if (!s) return emptyState('This session doesn\'t exist.', '<a class="btn" href="#/sessions">See all sessions</a>');
-  if (s.status === 'held') {
-    const rs = D.resolutions.filter((r) => r.session_id === s.id);
-    return `<a class="back" href="#/sessions">Sessions</a><div class="page-head"><h1>${esc(s.title)}</h1></div>
-      <p class="lede">Held on ${fmtLong(s.session_date)}.</p>
-      <div class="rows stagger">${rs.length ? rs.map(resoRow).join('') : emptyState('Nothing was presented at this session.')}</div>`;
-  }
-  const { rs, saved, extra } = agendaItems(s);
-  const item = (r, i, total) => `<li class="agenda-item${isFlagged(r) ? ' is-flagged' : ''}" data-key="${r.id}" data-session="${s.id}"${isAdmin() ? ' draggable="true"' : ''}>
-    ${isAdmin() ? `<span class="grip no-print" aria-hidden="true" title="Drag to reorder">${ICON.grip}</span>` : ''}
-    <span class="agenda-main"><a href="#/resolution/${r.id}" draggable="false"><span class="num">${esc(r.number)}</span> ${esc(r.title)}</a>
-    <small>${esc(authorName(r))}. ${esc(reasonFor(r))}${r.file_path ? '' : '. No file yet'}</small></span>
-    ${isAdmin() ? `<span class="agenda-move no-print">
-      <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-move" data-id="${s.id}" data-idx="${i}" data-dir="-1"${i === 0 ? ' disabled' : ''} aria-label="Move ${esc(r.number)} up">Up</button>
-      <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-move" data-id="${s.id}" data-idx="${i}" data-dir="1"${i === total - 1 ? ' disabled' : ''} aria-label="Move ${esc(r.number)} down">Down</button></span>` : ''}</li>`;
-  let body;
-  if (saved.length) {
-    body = `${isAdmin() ? '<p class="quiet no-print">Drag items to reorder them, or use Up and Down.</p>' : ''}<ol class="agenda">${saved.map((r, i) => item(r, i, saved.length)).join('')}</ol>`;
-    if (extra.length) body += `<h2 class="sub">Submitted after the agenda was drafted</h2><div class="rows">${extra.map(resoRow).join('')}</div>`;
-  } else if (rs.length) {
-    body = `${isAdmin() ? '<p class="quiet">No agenda drafted yet. Drafting orders it for you: flagged carry-overs first, then other carry-overs, then new resolutions grouped by category.</p>' : ''}
-      <div class="rows stagger">${rs.map(resoRow).join('')}</div>`;
-  } else {
-    // The agenda is built from the resolutions submitted for this session
-    const why = !hasPeriod(s) ? 'Resolutions get on the agenda when members submit them for this session. Add a submission period first so they can submit.'
-      : notYetOpen(s) ? `Resolutions get on the agenda when members submit them. Submissions for this session open ${fmtWhen(opensAt(s))}.`
-      : isOpen(s) ? `Resolutions get on the agenda as members submit them. Submissions are open until ${fmtWhen(closesAt(s))}.`
-      : 'No resolutions were submitted for this session.';
-    body = emptyState(`Nothing is on the agenda yet. ${why}`, isAdmin() && s.status === 'upcoming' && !isOpen(s) && !(hasPeriod(s) && closesAt(s) <= new Date())
-      ? `<a class="btn" href="#/submission-form/${s.id}">${hasPeriod(s) ? 'Edit submission period' : 'Add submission period'}</a>` : '');
-  }
-  return `<a class="back no-print" href="#/sessions">Sessions</a>
-    <div class="page-head"><h1>Agenda for ${esc(s.title)}</h1>
-      <div class="btn-row no-print">${isAdmin() && rs.length ? `<button type="button" class="btn" data-action="draft-agenda" data-id="${s.id}">${saved.length ? 'Redraft the order' : 'Draft the agenda'}</button>` : ''}
-      ${saved.length ? '<button type="button" class="btn btn-quiet" data-action="print">Print</button>' : ''}</div></div>
-    <p class="lede">${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}. ${plural(rs.length, 'resolution')} to present.</p>${body}`;
+  const items = agendaOf(s.id);
+  const admin = isAdmin();
+  const item = (a, i) => (admin && st.agendaEdit === a.id
+    ? `<li class="agenda-item is-editing">${agendaForm(s, a)}</li>`
+    : `<li class="agenda-item" data-key="${a.id}" data-session="${s.id}"${admin ? ' draggable="true"' : ''}>
+    ${admin ? `<span class="grip" aria-hidden="true" title="Drag to reorder">${ICON.grip}</span>` : ''}
+    <span class="agenda-main"><strong>${esc(a.title)}</strong>${a.details ? `<small class="agenda-details">${esc(a.details)}</small>` : ''}</span>
+    ${admin ? `<span class="agenda-move">
+      <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-move" data-id="${s.id}" data-idx="${i}" data-dir="-1"${i === 0 ? ' disabled' : ''} aria-label="Move ${esc(a.title)} up">Up</button>
+      <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-move" data-id="${s.id}" data-idx="${i}" data-dir="1"${i === items.length - 1 ? ' disabled' : ''} aria-label="Move ${esc(a.title)} down">Down</button>
+      <button type="button" class="btn btn-quiet btn-sm" data-action="agenda-edit" data-id="${a.id}">Edit</button>
+      <button type="button" class="btn btn-quiet btn-sm danger-text" data-action="agenda-remove" data-id="${a.id}">Remove</button></span>` : ''}</li>`);
+  const list = items.length
+    ? `${admin && items.length > 1 ? '<p class="quiet">Drag items to reorder them, or use Up and Down.</p>' : ''}<ol class="agenda">${items.map(item).join('')}</ol>`
+    : emptyState(admin ? 'Nothing is on the agenda yet. Add the first item below.' : 'The Communication Committee hasn\'t posted the agenda for this session yet.');
+  const presented = s.status === 'held' ? D.resolutions.filter((r) => r.session_id === s.id) : [];
+  return `<a class="back" href="#/sessions">Sessions</a>
+    <div class="page-head"><h1>Agenda for ${esc(s.title)}</h1></div>
+    <p class="lede">${s.status === 'held' ? 'Held on' : ''} ${fmtLong(s.session_date)}, ${fmtTime(s.session_time)}.</p>
+    ${list}
+    ${admin ? `<section class="block"><div class="block-head"><h2>Add an item</h2><p>Items go to the end of the agenda. Move them after adding.</p></div>${agendaForm(s, null)}</section>` : ''}
+    ${presented.length ? `<section class="block"><div class="block-head"><h2>Resolutions at this session</h2></div><div class="rows">${presented.map(resoRow).join('')}</div></section>` : ''}`;
 }
 
 function viewMembers() {
@@ -1096,7 +1090,7 @@ async function setStatus(id, status, summary, undoTo, msg) {
 }
 async function saveAgenda(sid, ids) {
   const before = captureRects('.agenda-item');
-  const { error } = await sb.rpc('save_agenda', { sid, ids });
+  const { error } = await sb.rpc('order_agenda_items', { sid, ids });
   if (error) { toast(errText(error), { error: true }); return; }
   await refresh(); await render();
   playFlip('.agenda-item', before, { duration: 350 });
@@ -1223,22 +1217,29 @@ const actions = {
     if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
     await reload(); toast(`Reopened submissions for ${s.title}. Members are emailed the deadline.`);
   },
-  async 'draft-agenda'(id, btn) {
-    busy(btn, true);
-    const { rs } = agendaItems(sess(id));
-    const order = [...rs].sort((a, b) => (b.carry_count || 0) - (a.carry_count || 0) || catName(a.category_id).localeCompare(catName(b.category_id)) || a.number.localeCompare(b.number));
-    await saveAgenda(id, order.map((r) => r.id));
-    if (!reduced()) $$('.agenda-item').forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 70, easing: 'ease-out', fill: 'backwards' }));
-    toast('Agenda drafted. Drag items to reorder, then print.');
-  },
   'agenda-move'(id, el) {
-    const ids = agendaItems(sess(id)).saved.map((r) => r.id);
+    const ids = agendaOf(id).map((a) => a.id);
     const i = Number(el.dataset.idx); const j = i + Number(el.dataset.dir);
     if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j], ids[i]];
     return saveAgenda(id, ids);
   },
-  print: () => window.print(),
+  'agenda-edit'(id) { st.agendaEdit = id; render(); const f = $('.agenda-item.is-editing input'); if (f) f.focus(); },
+  'agenda-cancel'() { st.agendaEdit = null; render(); },
+  async 'agenda-remove'(id) {
+    const a = (D.agenda || []).find((x) => x.id === id); if (!a) return;
+    if (!confirm(`Remove "${a.title}" from the agenda?`)) return;
+    const { error } = await sb.from('agenda_items').delete().eq('id', id);
+    if (error) { toast(errText(error), { error: true }); return; }
+    await refresh(); await render();
+    toast('Removed from the agenda.', {
+      undo: async () => {
+        const { error: e2 } = await sb.from('agenda_items').insert({ session_id: a.session_id, position: a.position, title: a.title, details: a.details });
+        if (e2) { toast(errText(e2), { error: true }); return; }
+        await refresh(); await render(); toast('Put back on the agenda.');
+      },
+    });
+  },
   'member-approve': (id) => { const m = D.members.find((x) => x.id === id); return setMember(id, m.role, 'approved', `Approved ${m.full_name}.`); },
   'member-reject': (id) => { const m = D.members.find((x) => x.id === id); if (m.status === 'approved' && !confirm(`Remove ${m.full_name}'s access? They can't submit resolutions or appear on the public website until approved again.`)) return null; return setMember(id, m.role, 'rejected', `${m.full_name} no longer has access.`); },
   async 'member-super'(id, btn) {
@@ -1356,6 +1357,23 @@ const forms = {
       busy(btn, false);
       errBox.textContent = 'Couldn\'t submit. ' + errText(e);
     }
+  },
+  async 'agenda-item'(f) {
+    const errBox = f.querySelector('.form-error');
+    const title = f.title.value.trim(); const details = f.details.value.trim() || null;
+    if (!title) { errBox.textContent = 'Type the agenda item.'; f.title.focus(); return; }
+    const btn = f.querySelector('button[type="submit"]');
+    busy(btn, true); errBox.textContent = '';
+    const id = f.dataset.id; const sid = f.dataset.session;
+    const items = agendaOf(sid);
+    const { error } = id
+      ? await sb.from('agenda_items').update({ title, details }).eq('id', id)
+      : await sb.from('agenda_items').insert({ session_id: sid, title, details, position: items.length ? Math.max(...items.map((a) => a.position)) + 1 : 1 });
+    if (error) { busy(btn, false); errBox.textContent = errText(error); return; }
+    st.agendaEdit = null;
+    await refresh(); await render();
+    toast(id ? 'Agenda item saved.' : 'Added to the agenda.');
+    if (!id) { const t = $('.agenda-form:not(.agenda-item .agenda-form) input[name="title"]'); if (t) t.focus(); }
   },
   async 'save-session'(f) {
     const errBox = $('#form-error');
@@ -1517,7 +1535,7 @@ document.addEventListener('drop', (e) => {
     const li = e.target.closest('.agenda-item');
     if (li && li.dataset.key !== dragKey) {
       const sid = li.dataset.session;
-      const ids = agendaItems(sess(sid)).saved.map((r) => r.id);
+      const ids = agendaOf(sid).map((a) => a.id);
       const after = li.classList.contains('drop-after');
       ids.splice(ids.indexOf(dragKey), 1);
       let to = ids.indexOf(li.dataset.key); if (after) to++;

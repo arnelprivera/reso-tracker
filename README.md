@@ -9,7 +9,7 @@ Built with plain HTML, CSS and JavaScript (no build step), Supabase for the data
 
 ## How it works
 
-1. A senator or the Governor submits a resolution (PDF or Word, up to 20 MB). It goes on the agenda for the next session automatically.
+1. A senator or the Governor submits a resolution (PDF or Word, up to 20 MB) for a session while its submission period is open. The Communication Committee writes each session's agenda by hand, item by item.
 2. Reminders are queued 3 days before, 1 day before and on the session day.
 3. The Communication Committee marks it presented, edits the drafted summary and publishes it to the public website.
 4. Every night at 12:05 a.m. (Manila) a Supabase cron job closes past sessions. Anything not presented moves to the next session. After 2 carry-overs it's flagged.

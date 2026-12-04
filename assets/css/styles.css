@@ -441,7 +441,12 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .agenda-main a:hover { text-decoration: underline; }
 .agenda-main .num { color: var(--primary-text); margin-right: 6px; }
 .agenda-main small { color: var(--muted); }
-.agenda-move { display: flex; gap: 6px; }
+.agenda-move { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.agenda-main strong { font-weight: 600; color: var(--ink); }
+.agenda-details { white-space: pre-line; margin-top: 2px; }
+.agenda-item.is-editing { display: block; }
+.agenda-item.is-editing::before { display: none; }
+.agenda-form textarea { resize: vertical; }
 .sub { margin: 30px 0 8px; font-size: 1.1rem; }
 
 /* ---------- Published cards ---------- */
