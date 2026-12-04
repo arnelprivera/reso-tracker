@@ -100,18 +100,31 @@ async function members() {
 
 // ---------- Entrance effects ----------
 // Cards and headings rise in (portraits surface from below) as they scroll into view.
-const motionOK = !window.matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window;
+// Checked by position, not IntersectionObserver: portraits start clipped to nothing (clip-path),
+// and some browsers then report them as never visible, so they would stay hidden.
+const motionOK = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (motionOK) document.documentElement.classList.add('reveal-on');
-const io = motionOK ? new IntersectionObserver((entries) => entries.forEach((e) => {
-  if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
-}), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 }) : null;
+const waiting = new Set();
+let checkQueued = false;
+function checkReveal() {
+  checkQueued = false;
+  const line = window.innerHeight * 0.92;
+  waiting.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top < line && r.bottom > 0) { el.classList.add('is-in'); waiting.delete(el); }
+  });
+}
+const queueReveal = () => { if (!checkQueued && waiting.size) { checkQueued = true; requestAnimationFrame(checkReveal); } };
+if (motionOK) { window.addEventListener('scroll', queueReveal, { passive: true }); window.addEventListener('resize', queueReveal); }
 function reveal(root) {
-  if (!io) return;
+  if (!motionOK) return;
   root.querySelectorAll('.section-head, .portrait, .group-banner, .pubs, .filters').forEach((el) => {
     if (el.classList.contains('rv')) return;
     el.classList.add('rv');
-    io.observe(el);
+    waiting.add(el);
   });
+  queueReveal();
+  setTimeout(queueReveal, 400); // again once images and fonts have settled the layout
 }
 reveal(document);
 // Same-page anchor links (#governor, #senators) on the home page
