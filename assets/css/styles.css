@@ -379,6 +379,10 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .deadline-clock .dc-num { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .deadline-clock .dc-label { font-size: .8rem; color: var(--muted); }
 .deadline-clock.is-urgent .dc-num { color: var(--coral); }
+.none-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 18px; border-radius: var(--radius); margin-bottom: 22px; }
+.none-card p { margin: 0; max-width: 62ch; }
+.none-card.is-set { border-left: 4px solid var(--primary); }
+.btn-quiet.danger-text { color: var(--coral); }
 .submit-closed { padding: 22px; border-radius: var(--radius); border-left: 4px solid var(--coral); margin-bottom: 22px; }
 .submit-closed p { margin: 0 0 6px; }
 .submit-closed .btn { margin-top: 10px; }

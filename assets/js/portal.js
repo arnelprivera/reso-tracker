@@ -45,6 +45,8 @@ const isLate = (r) => {
 // Authors expected to submit each session
 const authorsList = () => D.members.filter((m) => m.status === 'approved' && ['senator', 'governor'].includes(m.role));
 const submittedFor = (s, uid) => D.resolutions.some((r) => r.session_id === s.id && r.author_id === uid && r.status !== 'rejected');
+// Said "I have no resolution" for this session
+const saidNone = (s, uid) => (D.noReso || []).some((x) => x.session_id === s.id && x.user_id === uid);
 const sessionForNew = () => upcoming().find(isOpen) || null;
 const fmtWhen = (d) => d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 // <input type="datetime-local"> works in Philippine time
@@ -61,13 +63,14 @@ async function refresh() {
     sb.from('resolutions').select('*, author:profiles!resolutions_author_id_fkey(full_name, role)').order('number', { ascending: false }),
     sb.from('profiles').select('*').order('created_at'),
     sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(40),
+    sb.from('session_no_resolution').select('session_id, user_id'),
   ];
   if (isSuper()) q.push(sb.from('group_photos').select('*'));
   const res = await Promise.all(q);
   const bad = res.find((r) => r.error);
   if (bad) throw bad.error;
-  [D.sessions, D.categories, D.resolutions, D.members, D.notes] = res.slice(0, 5).map((r) => r.data);
-  D.groupPhotos = res[5] ? res[5].data : [];
+  [D.sessions, D.categories, D.resolutions, D.members, D.notes, D.noReso] = res.slice(0, 6).map((r) => r.data);
+  D.groupPhotos = res[6] ? res[6].data : [];
   const mine = D.members.find((m) => m.id === st.uid);
   if (mine) st.me = mine;
 }
@@ -546,6 +549,11 @@ function viewSubmit() {
         <p class="window-due">Deadline: <strong>${fmtWhen(closesAt(ns))}</strong> (Philippine time)${mineHere ? `. You've submitted ${plural(mineHere, 'resolution')} for this session` : ''}.</p></div>
       <div class="deadline-clock" data-deadline="${closesAt(ns).toISOString()}" role="timer" aria-label="Time left to submit"></div>
     </section>
+    ${!mineHere && ['senator', 'governor'].includes(st.me.role) ? (saidNone(ns, st.uid)
+      ? `<div class="none-card glass is-set"><p><strong>You said you have no resolution for ${esc(ns.title)}.</strong> Deadline reminders are off for you. If you write one after all, just submit it below.</p>
+          <button type="button" class="btn btn-quiet btn-sm" data-action="no-reso-undo" data-id="${ns.id}">Undo</button></div>`
+      : `<div class="none-card glass"><p><strong>No resolution this session?</strong> Let the Communication Committee know, and the reminder emails stop.</p>
+          <button type="button" class="btn btn-quiet btn-sm" data-action="no-reso" data-id="${ns.id}">I have no resolution</button></div>`) : ''}
     <form class="form" data-form="submit" novalidate>
       <input type="hidden" name="session" value="${ns.id}">
       <label for="f-title">Title</label>
@@ -621,7 +629,8 @@ function viewSessions() {
           ${manual ? `<a class="btn ${hasPeriod(s) ? 'btn-quiet ' : ''}btn-sm" href="#/submission-form/${s.id}">${hasPeriod(s) ? 'Edit submission period' : 'Add submission period'}</a>` : ''}
           ${manual && isOpen(s) ? `<button type="button" class="btn btn-quiet btn-sm" data-action="close-submissions" data-id="${s.id}">Close submissions</button>` : ''}
           ${manual && s.closed_at && !isOpen(s) && !notYetOpen(s) && (!s.submission_deadline || new Date(s.submission_deadline) > new Date()) ? `<button type="button" class="btn btn-quiet btn-sm" data-action="reopen-submissions" data-id="${s.id}">Reopen submissions</button>` : ''}
-          ${canClose ? `<button type="button" class="btn btn-sm" data-action="close-session" data-id="${s.id}">Close session</button>` : ''}</span></div>`;
+          ${canClose ? `<button type="button" class="btn btn-sm" data-action="close-session" data-id="${s.id}">Close session</button>` : ''}
+          ${isSuper() ? `<button type="button" class="btn btn-quiet btn-sm danger-text" data-action="delete-session" data-id="${s.id}">Delete session</button>` : ''}</span></div>`;
     }).join('') : emptyState(isAdmin() ? 'No sessions yet. Add the first session, then add a submission period for it.' : 'No sessions scheduled yet.', isAdmin() ? '<a class="btn" href="#/session-form">Add session</a>' : '')}</div>`;
 }
 
@@ -682,12 +691,13 @@ function viewSubmissions(id) {
   const s = sess(id);
   if (!s) return emptyState('This session doesn\'t exist.', '<a class="btn" href="#/sessions">See all sessions</a>');
   const rs = D.resolutions.filter((r) => r.session_id === s.id).sort((a, b) => (a.submitted_at || '').localeCompare(b.submitted_at || ''));
-  const missing = authorsList().filter((m) => !submittedFor(s, m.id));
+  const none = authorsList().filter((m) => !submittedFor(s, m.id) && saidNone(s, m.id));
+  const missing = authorsList().filter((m) => !submittedFor(s, m.id) && !saidNone(s, m.id));
   const count = (f) => rs.filter(f).length;
   const tiles = [
     ['Submitted', rs.length], ['Awaiting review', count((r) => r.status === 'submitted' && r.review_status === 'pending')],
     ['Approved', count((r) => r.review_status === 'approved')], ['Rejected', count((r) => r.review_status === 'rejected')],
-    ['Late', count(isLate)], ['Not submitted', missing.length],
+    ['Late', count(isLate)], ['No resolution', none.length], ['Not responded', missing.length],
   ];
   return `<a class="back" href="#/sessions">Sessions</a>
     <div class="page-head"><h1>Submissions for ${esc(s.title)}</h1><a class="btn btn-quiet" href="#/submission-form/${s.id}">Edit submission period</a></div>
@@ -699,8 +709,10 @@ function viewSubmissions(id) {
         <td>${r.submitted_at ? fmtWhen(new Date(r.submitted_at)) : '–'}<small>${r.file_path ? `File ${r.file_uploaded_at ? fmtWhen(new Date(r.file_uploaded_at)) : 'uploaded'}` : 'No file yet'}</small></td>
         <td><div class="row-badges">${badges(r)}</div></td></tr>`).join('')}
     </tbody></table>` : '<p class="quiet">Nothing submitted for this session yet.</p>'}</section>
-    <section class="block"><div class="block-head"><h2>Not submitted yet</h2><p>${isOpen(s) ? 'They get the reminder emails before the deadline.' : 'Senators and the Governor with no submission for this session.'}</p></div>
-    ${missing.length ? `<ul class="plain-list">${missing.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${ROLE_NAMES[m.role]}</small></li>`).join('')}</ul>` : '<p class="quiet">Everyone has submitted.</p>'}</section>`;
+    <section class="block"><div class="block-head"><h2>Not responded yet</h2><p>${isOpen(s) ? 'No submission and no "no resolution" answer. They get the reminder emails before the deadline.' : 'Senators and the Governor who neither submitted nor said they had no resolution.'}</p></div>
+    ${missing.length ? `<ul class="plain-list">${missing.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${ROLE_NAMES[m.role]}</small></li>`).join('')}</ul>` : '<p class="quiet">Everyone has responded.</p>'}</section>
+    <section class="block"><div class="block-head"><h2>No resolution this session</h2><p>They said they have no resolution, so they don't get reminders.</p></div>
+    ${none.length ? `<ul class="plain-list">${none.map((m) => `<li><strong>${esc(m.full_name)}</strong> <small>${ROLE_NAMES[m.role]}</small></li>`).join('')}</ul>` : '<p class="quiet">No one so far.</p>'}</section>`;
 }
 
 function agendaItems(s) {
@@ -797,7 +809,8 @@ function viewStats(sessionId) {
   // Completion: of the senators and Governor expected each session, how many submitted (sessions whose submissions have opened)
   const windows = (pick ? [pick] : D.sessions).filter((s) => hasPeriod(s) && opensAt(s) <= new Date());
   const expected = authorsList();
-  const slots = windows.length * expected.length;
+  // Members who said "no resolution" for a session aren't expected to submit for it
+  const slots = windows.reduce((n, s) => n + expected.filter((m) => submittedFor(s, m.id) || !saidNone(s, m.id)).length, 0);
   const filled = windows.reduce((n, s) => n + expected.filter((m) => submittedFor(s, m.id)).length, 0);
   const kpis = [
     ['Authors', authors.length, 'Senators, the Governor and anyone who submitted'],
@@ -1161,6 +1174,28 @@ const actions = {
     if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
     await reload();
     toast(`Closed ${s.title}.${data.carried ? ` Carried over ${plural(data.carried, 'resolution')}${data.flagged ? `, ${data.flagged} flagged` : ''}.` : ''}${data.stuck ? ' Add a later session so the rest can move.' : ''}`);
+  },
+  async 'no-reso'(id, btn) {
+    busy(btn, true);
+    const { error } = await sb.rpc('set_no_resolution', { sid: id, has_none: true });
+    if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
+    await reload(); toast('Noted. You won\'t get deadline reminders for this session.');
+  },
+  async 'no-reso-undo'(id, btn) {
+    busy(btn, true);
+    const { error } = await sb.rpc('set_no_resolution', { sid: id, has_none: false });
+    if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
+    await reload(); toast('Undone. Reminders are back on until you submit.');
+  },
+  async 'delete-session'(id, btn) {
+    const s = sess(id);
+    const n = D.resolutions.filter((r) => r.session_id === id && r.status !== 'rejected').length;
+    if (n) { toast(`${s.title} has ${plural(n, 'resolution')}. Delete or move them first, so nothing is lost.`, { error: true }); return; }
+    if (!confirm(`Delete ${s.title}? This removes the session and its submission period. It can't be undone.`)) return;
+    busy(btn, true);
+    const { error } = await sb.rpc('super_delete_session', { sid: id });
+    if (error) { busy(btn, false); toast(errText(error), { error: true }); return; }
+    await reload(); toast(`Deleted ${s.title}.`);
   },
   async review(id, btn) {
     const decision = btn.dataset.decision;
