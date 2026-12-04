@@ -146,7 +146,7 @@ function viewLogin(msg) {
       <label for="l-email">Email</label><input id="l-email" name="email" type="email" autocomplete="email" required>
       <label for="l-pass">Password</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required>
       <p class="form-error" role="alert"></p>
-      <div class="btn-row"><button class="btn btn-lg" type="submit">Log in</button></div>
+      <div class="btn-row"><button class="btn btn-lg" type="submit">Log in</button><a class="link-forgot" href="#/forgot">Forgot password?</a></div>
     </form>
     <p class="auth-alt">New council member? <a href="#/signup">Create an account</a></p>
     <p class="auth-alt"><a href="/">Back to the public website</a></p>`);
@@ -170,6 +170,37 @@ function viewSignup() {
       <div class="btn-row"><button class="btn btn-lg" type="submit">Create account</button></div>
     </form>
     <p class="auth-alt">Already have an account? <a href="#/login">Log in</a></p>`);
+}
+
+function viewForgot(sentTo) {
+  if (sentTo) {
+    showAuthScreen(`<h1>Check your email</h1>
+      <p>If an account uses <strong>${esc(sentTo)}</strong>, we sent it a link to set a new password. Open the link on this device.</p>
+      <p class="quiet">The link works once and expires after an hour. Check your spam folder if it isn't in your inbox within a few minutes.</p>
+      <div class="btn-row"><a class="btn" href="#/login">Back to log in</a></div>`);
+    return;
+  }
+  showAuthScreen(`<h1>Forgot your password?</h1>
+    <p class="quiet">Enter the email you signed up with. We'll send you a link to set a new password.</p>
+    <form class="form" data-form="forgot" novalidate>
+      <label for="fp-email">Email</label><input id="fp-email" name="email" type="email" autocomplete="email" required>
+      <p class="form-error" role="alert"></p>
+      <div class="btn-row"><button class="btn btn-lg" type="submit">Send reset link</button></div>
+    </form>
+    <p class="auth-alt"><a href="#/login">Back to log in</a></p>`);
+}
+
+function viewNewPassword() {
+  showAuthScreen(`<h1>Set a new password</h1>
+    <p class="quiet">Choose a new password for your account. You'll stay logged in after saving it.</p>
+    <form class="form" data-form="new-password" novalidate>
+      <label for="np-pass">New password <span class="opt">at least 8 characters</span></label>
+      <input id="np-pass" name="password" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="np-pass2">Type it again</label>
+      <input id="np-pass2" name="password2" type="password" autocomplete="new-password" minlength="8" required>
+      <p class="form-error" role="alert"></p>
+      <div class="btn-row"><button class="btn btn-lg" type="submit">Save new password</button></div>
+    </form>`);
 }
 
 function viewStatus() {
@@ -1222,6 +1253,33 @@ const forms = {
     busy(btn, false);
     if (error) { err.textContent = errText(error); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
   },
+  async forgot(f) {
+    const err = f.querySelector('.form-error');
+    const email = f.email.value.trim();
+    if (!email || !f.email.checkValidity()) { err.textContent = 'Add a valid email address.'; f.email.focus(); return; }
+    const btn = f.querySelector('button[type="submit"]');
+    busy(btn, true); err.textContent = '';
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/portal/' });
+    busy(btn, false);
+    // Same message whether or not the account exists, so the form can't be used to find accounts
+    if (error && !/not found|user/i.test(error.message)) { err.textContent = errText(error); return; }
+    viewForgot(email);
+  },
+  async 'new-password'(f) {
+    const err = f.querySelector('.form-error');
+    const pass = f.password.value;
+    if (pass.length < 8) { err.textContent = 'Use a password with at least 8 characters.'; f.password.focus(); return; }
+    if (pass !== f.password2.value) { err.textContent = 'The two passwords don\'t match.'; f.password2.focus(); return; }
+    const btn = f.querySelector('button[type="submit"]');
+    busy(btn, true); err.textContent = '';
+    const { error } = await sb.auth.updateUser({ password: pass });
+    busy(btn, false);
+    if (error) { err.textContent = errText(error); return; }
+    st.recovering = false;
+    history.replaceState(null, '', location.pathname + '#/dashboard');
+    toast('Password changed.');
+    boot();
+  },
   async signup(f) {
     const err = f.querySelector('.form-error');
     const name = f.full_name.value.trim(); const email = f.email.value.trim(); const pass = f.password.value;
@@ -1448,8 +1506,10 @@ document.addEventListener('drop', (e) => {
   } else handleUpload(z.dataset.drop, f, z);
 });
 
+const loggedOutView = () => { const p = route().page; if (p === 'signup') viewSignup(); else if (p === 'forgot') viewForgot(); else viewLogin(); };
 window.addEventListener('hashchange', () => {
-  if (!st.session) { route().page === 'signup' ? viewSignup() : viewLogin(); return; }
+  if (st.recovering) return;
+  if (!st.session) { loggedOutView(); return; }
   navigate();
 });
 setInterval(() => { if (st.me && st.me.status === 'approved' && !document.hidden) refreshNotes(); }, 60000);
@@ -1457,10 +1517,15 @@ setInterval(() => { if (st.me && st.me.status === 'approved' && !document.hidden
 // ---------- Boot ----------
 function showApp() { $('#auth').hidden = true; $('#app').hidden = false; }
 
+// Opened from a password reset email: show "Set a new password" instead of the portal
+st.recovering = /type=recovery/.test(location.hash + location.search);
+
 async function boot() {
+  if (st.recovering && st.session) { viewNewPassword(); return; }
   if (!st.session) {
     st.me = null; st.uid = null;
-    route().page === 'signup' ? viewSignup() : viewLogin();
+    if (st.recovering) { viewLogin('This password reset link is invalid or has expired. Request a new one with Forgot password.'); st.recovering = false; return; }
+    loggedOutView();
     return;
   }
   st.uid = st.session.user.id;
@@ -1477,6 +1542,7 @@ async function boot() {
 sb.auth.onAuthStateChange((event, session) => {
   const prev = st.session && st.session.user.id;
   st.session = session;
+  if (event === 'PASSWORD_RECOVERY') { st.recovering = true; setTimeout(boot, 0); return; }
   const now = session && session.user.id;
   if (event === 'INITIAL_SESSION' || event === 'SIGNED_OUT' || prev !== now) setTimeout(boot, 0);
 });
