@@ -627,7 +627,8 @@ a.row:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); back
 .word-view { margin-top: 16px; border-radius: var(--radius); overflow: auto; max-height: 85vh; background: rgba(13, 40, 70, 0.08); border: 1px solid var(--line); }
 .word-view > .quiet, .word-view > .sk { margin: 18px; }
 .word-view .docx-wrapper { background: transparent !important; padding: 24px 12px !important; }
-.word-view .docx-wrapper > section.docx { box-shadow: 0 10px 30px rgba(4, 30, 60, 0.18) !important; margin-bottom: 24px !important; }
+.word-view .docx-wrapper { align-items: center; }
+.word-view .docx-wrapper > section.docx { overflow: hidden; box-shadow: 0 10px 30px rgba(4, 30, 60, 0.18) !important; margin-bottom: 24px !important; }
 .sk-portrait { aspect-ratio: 4 / 5.6; border-radius: 6px; }
 #governor, #senators, #committee, #members { scroll-margin-top: 90px; }
 

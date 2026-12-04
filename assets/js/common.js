@@ -157,6 +157,19 @@ export async function renderWord(url, box) {
       className: 'docx', inWrapper: true, ignoreWidth: false, ignoreHeight: false,
       breakPages: true, renderHeaders: true, renderFooters: true, useBase64URL: true,
     });
+    // Full-width banners (letterheads) are placed at the text margin by the previewer, so they spill off the right edge.
+    // Put any image wider than the text area back on the page: centered, and flush to the top when it sits in the header.
+    box.querySelectorAll('section.docx').forEach((pageEl) => {
+      const page = pageEl.getBoundingClientRect();
+      const text = (pageEl.querySelector('article') || pageEl).getBoundingClientRect();
+      pageEl.querySelectorAll('img').forEach((img) => {
+        const holder = img.parentElement && img.parentElement.style.float ? img.parentElement : img;
+        const r = holder.getBoundingClientRect();
+        if (r.width <= text.width + 4) return;
+        holder.style.marginLeft = `${(parseFloat(holder.style.marginLeft) || 0) + (page.left + (page.width - r.width) / 2 - r.left)}px`;
+        if (img.closest('header') && r.width >= page.width * 0.9) holder.style.marginTop = `${(parseFloat(holder.style.marginTop) || 0) + (page.top - r.top)}px`;
+      });
+    });
     // Shrink the pages to fit narrow screens instead of scrolling sideways
     const fit = () => {
       const wrap = box.querySelector('.docx-wrapper'); const pageEl = box.querySelector('section.docx');
